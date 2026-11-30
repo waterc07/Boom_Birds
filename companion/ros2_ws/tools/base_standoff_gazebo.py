@@ -71,7 +71,8 @@ def checkCorridor(route, terrain):
     files = sorted((terrain/"meshes").glob("collision_*.stl"))
     if not files:
         raise ValueError("RMUC2027 collision meshes missing")
-    start = np.array(route["spawn_world"][:3], dtype=float)
+    # 航线从起飞悬停高度出发（不是出生高度），终点是板心。
+    start = np.array([*route["spawn_world"][:2], route["hover_world_m"][2]], dtype=float)
     end = np.array(route["plate_world_m"], dtype=float)
     span = float(np.linalg.norm(end-start))
     axis3 = (end-start)/span
