@@ -286,8 +286,22 @@ class ImuTakeoff:
         self.px4.velocity(bounded(1.1*(north-x),-.2,.2), bounded(1.1*(east-y),-.2,.2),
                           bounded(downSpeed,-.20,.20), self.yaw)
 
-    def abort(self):
-        state = self.px4.sample("vehicle_status")
-        if field(state, "arming_state") == "2":
+    def abort(self, *, timeout_s=None):
+        armingState = field(self.px4.sample("vehicle_status"), "arming_state")
+        if armingState == "2":
             self.px4.command("commander", "land")
             self.record("abort_land_requested")
+        if timeout_s is None:
+            return
+        deadline = time.monotonic() + timeout_s
+        landed = armed = None
+        while time.monotonic() < deadline:
+            armingState = field(self.px4.sample("vehicle_status"), "arming_state")
+            armed = {"1": False, "2": True}.get(armingState)
+            landed = field(self.px4.sample("vehicle_land_detected"), "landed") == "True"
+            if landed and armed is False:
+                self.record("abort_landed_disarmed", landed=True, armed=False)
+                return True
+            time.sleep(.25)
+        self.record("abort_landing_unconfirmed", landed=landed, armed=armed)
+        return False

@@ -338,6 +338,10 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
                     break
             else:
                 raise RuntimeError("Task 2 control timer could not be rebound")
+    if standoff:
+        # Keep the stereo bridge for target ranging in this isolated SITL run.
+        mission.fsm.useForwardDepth = False
+        bootstrap.record("standoff_corridor_gate_disabled")
     mission.rangeOptionalInTransit = roundTrip
     mission.fsm.enforceTaskDeadlines = False
     mission.fsm.motionClock = lambda: bootstrap.simTime
@@ -579,6 +583,7 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
         horizontalVioReady = not horizontalVio
         standoffDeadline = bootstrap.simTime+110.
         hoverSince = landingRequested = landedSince = None
+        standoffPrecheckSince = None
         lastSimProgress = bootstrap.simTime
         lastClockProgress = time.monotonic()
         flowEnabled = True
@@ -828,6 +833,10 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
                 if tagReady and stableCentered:
                     if posctlConfirmed and state.connected and state.mode_name == "posctl":
                         if standoff and not mission.frontSample(time.monotonic())[0]:
+                            if standoffPrecheckSince is None:
+                                standoffPrecheckSince = bootstrap.simTime
+                            elif bootstrap.simTime-standoffPrecheckSince >= 3.:
+                                raise RuntimeError("Task 4 precheck: front_standoff_observation_unavailable")
                             continue
                         startRequest = mission._mission(Mission.Request(action=Mission.Request.START), Mission.Response())
                         bootstrap.record("task_start", accepted=startRequest.accepted, reason=startRequest.reason)
@@ -923,7 +932,13 @@ def main():
                            baseTurnCheck=args.test_base_turn)
         except (Exception, KeyboardInterrupt) as exc:
             bootstrap.record("failed", reason=str(exc) or "interrupted")
-            bootstrap.abort()
+            if args.task == "4":
+                try:
+                    bootstrap.abort(timeout_s=150.)
+                except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as recoveryError:
+                    bootstrap.record("abort_landing_unconfirmed", reason=str(recoveryError))
+            else:
+                bootstrap.abort()
             raise
         finally:
             for topic in bootstrap.node.subscribed_topics():
