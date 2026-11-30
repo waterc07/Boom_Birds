@@ -260,6 +260,7 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
     node = Node()
     fronts = {side: FrontPreview() for side in ("left", "right")} if stereo else {}
     latest, rendered, stamps = {}, {}, {}
+    overlay = [0., None]
     snapshot = runDirectory / "downward-tracking.png"
 
     def receive(side):
@@ -279,6 +280,11 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
     for side in ("downward", *fronts):
         if not node.subscribe(image_pb2.Image, f"/aircraft_340g/{side}/image", receive(side)):
             raise RuntimeError(f"could not subscribe to Gazebo {side} camera")
+    # 检测端的带框预览（broker 到 Gazebo 传输）；没有它时左前视窗退回原始图像。
+    if node.subscribe(image_pb2.Image, "/boom_birds/front_standoff/annotated", receive("annotated")):
+        pass
+    else:
+        print("yolo overlay topic unavailable; using raw front camera", flush=True)
     publisher = node.advertise("/boom_birds/gui/flight_instruments", image_pb2.Image)
     position = TrajectoryPreview(runDirectory, node) if trajectory else None
     lastSnapshot = -math.inf
@@ -287,6 +293,9 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
             if stamp <= stamps.get(side, -math.inf):
                 continue
             stamps[side] = stamp
+            if side == "annotated":
+                overlay[0], overlay[1] = time.monotonic(), pixels
+                continue
             rendered[side] = (preview.render(pixels, stamp) if side == "downward"
                               else fronts[side].update(pixels))
             if side == "downward" and preview.lastSource == "local_features" and not snapshot.exists():
@@ -294,8 +303,12 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
         width = 500
         tiles = []
         if stereo:
-            tiles.append(np.hstack([cameraTile(rendered.get(side), f"FRONT {side.upper()}", width//2, 185)
-                                    for side in fronts]))
+            titles = {"left": "FRONT LEFT · YOLO26n", "right": "FRONT RIGHT"}
+            frames = dict(rendered)
+            if overlay[1] is not None and time.monotonic()-overlay[0] <= 1.:
+                frames["left"] = overlay[1]
+            tiles.append(np.hstack([cameraTile(frames.get(side), titles.get(side, side.upper()),
+                                              width//2, 185) for side in fronts]))
         tiles.append(cameraTile(rendered.get("downward"), "DOWNWARD  /  APRILTAG", width, 292 if trajectory else 390))
         if position is not None:
             tiles.append(position.draw(width))

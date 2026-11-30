@@ -243,15 +243,15 @@ AUTO 模式。自动中断还需新鲜实际/意图模式一致，以及当前 S
   否则放在**当前位置**，不在没有规划的情况下继续飞（`lifecycle_node.py`，理由见 `lifecycle_node.py`）。
 - **永久撤销**：人工取消 / 人工模式干预 / 未知故障 / 落地 / 重启 / 坐标系重置 / 几何变化。
 
-## 前视装甲板定距悬停
+## 前视装甲板撞击
 
-`front_standoff_hold.launch.py` 复用下视传感器预检、VIO、前向深度走廊和 PX4 速度起飞。沿起飞点到装甲板的水平直线飞向预停点。YOLO26n 在同帧校正左图上持续检测，框中心深度与相机位姿配对后生成世界系观测。连续 3 帧命中预设板坐标附近 0.25 m 内才切入视觉对准。
+`front_standoff_hold.launch.py` 复用下视传感器预检、VIO、前向深度走廊和 PX4 速度起飞。转向后沿起飞悬停点到板心的三维直线以撞击速度前进，不是定距悬停。YOLO26n 在同帧校正左图上持续检测，框中心深度与相机位姿配对后生成世界系观测。首帧有效观测（三维关联板心 0.35 m 内）即切入视觉引导，继续保持撞击速度。
 
 从 [配置模板](config/flight_tasks/front_standoff_hold.yaml) 复制任务文件，填写 `plate_xy_m`（起飞点为原点、机头前/左为正，单位 m）和 `standoff_m`（默认示例 1.2 m，也是当前下限）。机头须与装甲板方向偏差不超过 10°。输入坐标应指向装甲板表面中心。示例坐标需替换为场地测量值。
 
 沿用下节的相机、VIO、PX4 速度和下视传感器参数，将 launch 文件改为 `front_standoff_hold.launch.py`，另传 `flight_task_file:=<任务 YAML 绝对路径>` 和 `armor_weights_file:=<YOLO26n best.pt 绝对路径>`。检测进程需在 ROS 兼容的 Python 环境中能导入 Ultralytics，权重为 320 输入、单类检测。入口要求 `dry_run:=true`、全幅深度、自管感知、禁用解锁和硬件动作。
 
-视觉阶段以 0.15 m/s 上限移动位置参考，参考点不越过预停线。连续 1 s 满足设定距离 ±0.12 m、位置/偏航容差和低速条件后，`/boom_birds/tag_task/status` 发布 `phase=STANDOFF_HOVER`、`standoff_hover_reached=true`，继续保持位置。视觉接管后丢失目标、或检测到目标但无法得到有效测距时，停止位置参考的前移并保持。前向走廊无效或受阻走原制动/后备流程，禁用绕行。飞行预算到达降落预留时调用原 PX4 Land 后备。
+视觉阶段以配置的撞击速度前进；撞击段跳过前向走廊制动（目标即装甲板），转向段保留。目标丢失后按最后一次观测方向继续。距目标不超过命中半径（默认 0.15 m）时判命中，记录 ram_impact、转 COMPLETE 并停止下发 setpoint，不请求 Land；此前不再要求悬停与低速条件。原句保留如下：`/boom_birds/tag_task/status` 发布 `phase=STANDOFF_HOVER`、`standoff_hover_reached=true`，继续保持位置。视觉接管后丢失目标、或检测到目标但无法得到有效测距时，停止位置参考的前移并保持。前向走廊无效或受阻走原制动/后备流程，禁用绕行。飞行预算到达降落预留时调用原 PX4 Land 后备。
 
 ## 独立 AprilTag 飞行任务
 

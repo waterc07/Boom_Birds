@@ -1,9 +1,10 @@
 # Development flight limits; not hardware acceptance evidence.
+# 入口标识沿用 front_standoff_hold；行为是前视装甲板撞击，不是定距悬停。
 name: front_standoff_hold
 schema: 1
 height_m: 0.8
-max_speed_m_s: 0.3
-max_accel_m_s2: 0.3
+max_speed_m_s: 3.0
+max_accel_m_s2: 2.0
 max_yaw_rate_rad_s: 0.8
 max_yaw_accel_rad_s2: 0.8
 position_tolerance_m: 0.08
@@ -18,7 +19,7 @@ tag_align_m: 0.05
 tag_align_s: 0.5
 max_tag_correction_m: 0.3
 max_tag_ground_error_m: 0.15
-max_radius_m: 1.5
+max_radius_m: 6.0
 ceiling_margin_m: 0.3
 landing_speed_m_s: 0.15
 max_landing_xy_m_s: 0.1
@@ -27,8 +28,13 @@ flare_speed_m_s: 0.08
 final_land_height_m: 0.35
 final_land_confirm_s: 0.5
 final_land_timeout_s: 8.0
-# 示例坐标，单位 m，起飞时机头向前 / 左；使用前换成场地实测。
+# 板面中心相对起飞悬停高度的水平坐标与下沉量，单位 m：
+# plate_xy_m 起飞点为原点、机头前/左为正；plate_down_m 板心在悬停高度之下多少米。
+# 使用前换成场地实测；示例为 27UC +X 基地中央装甲板的标称值。
 plate_xy_m: [2.2, 0.0]
-standoff_m: 1.2
+plate_down_m: 1.5
+ram_speed_m_s: 3.0
+impact_radius_m: 0.15
+ram_timeout_s: 6.0
 steps:
   - {"action":"land"}

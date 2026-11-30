@@ -49,6 +49,10 @@ def profiles(px4, continuousDescent, taskNumber, *, baseTurnCheck=False):
     if taskNumber == "3":
         velocity["controller"].update(max_velocity=7., max_command_velocity=5.9, max_acceleration=2.4)
         velocity["mission"]["flight_budget_s"] = 1200.
+    if taskNumber == "4":
+        # 撞击段全程按 ram 速度下发；加速度上限留给起转和末段修正。
+        velocity["controller"].update(max_velocity=4., max_command_velocity=3., max_acceleration=2.4)
+        velocity["mission"]["flight_budget_s"] = 120.
     velocityFile = px4.runDirectory / "task1-velocity.yaml"
     velocityFile.write_text(yaml.safe_dump(velocity))
     camera = yaml.safe_load((SRC / "boom_birds_sim/config/platform_landing_70mm_test.yaml").read_text())
@@ -339,9 +343,10 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
             else:
                 raise RuntimeError("Task 2 control timer could not be rebound")
     if standoff:
-        # Keep the stereo bridge for target ranging in this isolated SITL run.
+        # 撞击段的目标就是走廊里的装甲板；本机 SITL 关闭前向走廊门控，
+        # 双目深度仍用于测距。实机入口保留门控。
         mission.fsm.useForwardDepth = False
-        bootstrap.record("standoff_corridor_gate_disabled")
+        bootstrap.record("ram_corridor_gate_disabled")
     mission.rangeOptionalInTransit = roundTrip
     mission.fsm.enforceTaskDeadlines = False
     mission.fsm.motionClock = lambda: bootstrap.simTime
@@ -581,8 +586,7 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
         terrainRequested = False
         visionLostSince = None
         horizontalVioReady = not horizontalVio
-        standoffDeadline = bootstrap.simTime+110.
-        hoverSince = landingRequested = landedSince = None
+        ramDeadline = bootstrap.simTime+60.
         standoffPrecheckSince = None
         lastSimProgress = bootstrap.simTime
         lastClockProgress = time.monotonic()
@@ -596,19 +600,8 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
             px4.neutralPilot()
             executor.spin_once(timeout_sec=.005)
             state = control.backend.readVehicleState()
-            if standoff and landingRequested is not None:
-                if state.connected and state.landed_state == 1 and not state.armed:
-                    landedSince = time.monotonic() if landedSince is None else landedSince
-                    if time.monotonic()-landedSince >= 1.:
-                        bootstrap.record("complete", phase="STANDOFF_HOVER", landed=True, armed=False)
-                        return
-                else:
-                    landedSince = None
-                if time.monotonic()-landingRequested > 35.:
-                    raise RuntimeError("Task 4 PX4 Land did not confirm touchdown and disarm")
-                continue
-            if standoff and bootstrap.simTime >= standoffDeadline:
-                raise RuntimeError("Task 4 standoff deadline")
+            if standoff and bootstrap.simTime >= ramDeadline:
+                raise RuntimeError("Task 4 ram deadline")
             if vio is not None:
                 now = bootstrap.simTime
                 simStep = max(0., now - lastSimProgress)
@@ -851,22 +844,11 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
                 px4.command("commander", "mode", "offboard")
                 offboardRequested = True
                 bootstrap.record("landing_offboard_requested")
-            if standoff:
-                phase = taskStatus.get("phase")
-                if phase == "STANDOFF_HOVER" and taskStatus.get("standoff_hover_reached"):
-                    if hoverSince is None:
-                        hoverSince = bootstrap.simTime
-                        bootstrap.record("standoff_hover_confirmed", phase=phase,
-                                         range_m=taskStatus.get("standoff_last_range_m"))
-                    elif bootstrap.simTime-hoverSince >= 3.:
-                        px4.command("commander", "land")
-                        landingRequested = time.monotonic()
-                        bootstrap.record("standoff_land_requested")
-                else:
-                    hoverSince = None
-                if phase == "STANDOFF_HOLD":
-                    # 已切入 HOLD。留出制动和观察窗口，再走隔离实例的 PX4 Land 后备。
-                    standoffDeadline = min(standoffDeadline, bootstrap.simTime+3.)
+            if standoff and taskStatus.get("ram_impacted"):
+                # 命中后任务停止下发 setpoint，不请求 Land；后续处置不在本任务范围。
+                bootstrap.record("ram_impact", phase=taskStatus.get("phase"),
+                                 range_m=taskStatus.get("ram_range_m"), sim_s=bootstrap.simTime)
+                return
             if taskStatus.get("state") == "FAULT_LATCHED":
                 raise RuntimeError(f"Task {taskNumber} landing: {taskStatus.get('reason')}")
             if taskStatus.get("complete") and taskStatus.get("landed_disarmed"):
@@ -893,7 +875,7 @@ def main():
                         help="Task 3: fly directly to the red base to exercise the outward head turn")
     args = parser.parse_args()
     if args.task == "4" and (args.continuous_descent or args.test_tag_decode_loss_below is not None):
-        parser.error("Task 4 uses PX4 Land after the standoff hold")
+        parser.error("Task 4 rams the plate and then stops sending setpoints")
     if args.test_base_turn and args.task != "3":
         parser.error("--test-base-turn requires Task 3")
     if args.test_tag_decode_loss_below is not None and (

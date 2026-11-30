@@ -165,7 +165,15 @@ def main():
                            ("update_frequency", "20")):
             sim.put(truth, key, value)
     worldName=sim.writeWorld(out/'base.sdf',out/'world.sdf',model,scene)
-    (out/'bridge.yaml').write_text(yaml.safe_dump([row for row in sim.bridgeConfig(worldName) if row["ros_topic_name"] != "/boom_birds/downward/image"],sort_keys=False))
+    bridgeRows=[row for row in sim.bridgeConfig(worldName) if row["ros_topic_name"] != "/boom_birds/downward/image"]
+    if args.task == "4":
+        # 检测端把带框预览发到 ROS；桥回 Gazebo 传输后右侧仪表盘可直接显示。
+        bridgeRows.append(dict(gz_topic_name="/boom_birds/front_standoff/annotated",
+                               ros_topic_name="/boom_birds/front_standoff/annotated",
+                               ros_type_name="sensor_msgs/msg/Image",
+                               gz_type_name="gz.msgs.Image",
+                               direction="ROS_TO_GZ"))
+    (out/'bridge.yaml').write_text(yaml.safe_dump(bridgeRows,sort_keys=False))
     mavrosConfig=yaml.safe_load((sim.WS/'src/boom_birds_bringup/config/mavros.yaml').read_text())
     mavrosConfig['/**']['ros__parameters']['plugin_allowlist'].append('param')
     (out/'mavros.yaml').write_text(yaml.safe_dump(mavrosConfig))

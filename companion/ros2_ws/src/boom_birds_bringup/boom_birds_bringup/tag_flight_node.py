@@ -257,15 +257,17 @@ class TagFlightNode(LifecycleNode):
         cameraStamp, worldCamera = min(cameras, key=lambda item: abs(item[0]-stamp))
         if abs(stamp-cameraStamp) > self.fsm.obstacleConfig.pair_tolerance_s:
             return self.simulatedStandoff, None
-        worldPoints = [(worldCamera[:3, :3] @ np.array(p) + worldCamera[:3, 3])[:2] for p in points]
-        if self.simulatedStandoff:
-            anchor = self.fsm.plateXY
-            if anchor is None:
-                return True, None
-            worldPoints = [p for p in worldPoints if math.dist(p, anchor) <= ASSOCIATION_M]
-            if len(worldPoints) != 1:
-                return True, None
-        return True, FrontFix(stampNs, now-age, tuple(float(v) for v in worldPoints[0]))
+        worldPoints = [worldCamera[:3, :3] @ np.array(p) + worldCamera[:3, 3] for p in points]
+        # 板心坐标在进入撞击段时冻结；用三维关联拒掉非目标框。
+        anchor = self.fsm.plateXYZ
+        if anchor is None:
+            return True, None
+        worldPoints = [p for p in worldPoints if math.dist(p, anchor) <= ASSOCIATION_M]
+        if len(worldPoints) != 1:
+            return True, None
+        cameraAt = np.asarray(worldCamera[:3, 3])
+        return True, FrontFix(stampNs, now-age, tuple(float(v) for v in worldPoints[0]),
+                              range_m=float(np.linalg.norm(worldPoints[0]-cameraAt)))
 
     def _mission(self, request, response):
         if request.action == request.START:
@@ -406,9 +408,10 @@ class TagFlightNode(LifecycleNode):
         self.pubTask.publish(String(data=json.dumps(dict(task=self.fsm.task["name"],
             state=self.fsm.state.value, phase=self.fsm.phase, stage=self.fsm.stageIndex,
             reason=self.fsm.reason, tag_reason=self.tracker.reason,
-            standoff_hover_reached=(self.fsm.hoverReached if self.standoff else None),
-            standoff_front_samples=(self.fsm.frontSamples if self.standoff else None),
-            standoff_last_range_m=(self.fsm.lastStandoffRange if self.standoff else None),
+            ram_committed=(self.fsm.ramCommitted if self.standoff else None),
+            ram_front_samples=(self.fsm.frontSamples if self.standoff else None),
+            ram_range_m=(self.fsm.ramRange if self.standoff else None),
+            ram_impacted=(self.fsm.ramImpacted if self.standoff else None),
             tag_input_reason=None if self.tracker.pending is None else self.tracker.pending.reason,
             route_reached=self.fsm.goal_reached and not self.fsm.obstacleMissionFailed,
             complete=(self.fsm.state == State.COMPLETE and not self.fsm.obstacleMissionFailed

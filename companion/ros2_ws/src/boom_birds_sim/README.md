@@ -316,11 +316,11 @@ Task 3 主视角默认从机身斜后上方跟随 `aircraft_340g`。主窗口的
 python3 companion/ros2_ws/tools/plot_gazebo_vio_trajectory.py "$RUN_DIR" --out "$RUN_DIR/vio-comparison.png"
 ```
 
-### Task 4 27UC 基地前定距悬停
+### Task 4 27UC 基地前装甲板撞击
 
-沿用完整 RMUC2027 和原停机板。出生位置为世界系 `(1.0324, 1.0324, 1.8449) m`，偏航 +135°。起飞抬升 0.30 m 后在板上方原地转向约 −140.6°，直飞约 8.60 m，目标为 +X 侧基地朝场内的中央装甲板。板中心参考来自原网格保留区域，约 `(11.585, 0, 1.070) m`。停靠距离使用 2.0 m，保留原前视相机安装，同时使板下沿在标称悬停位仍落入图像。静态预检对原网格检查转向和水平直飞净空。
+沿用完整 RMUC2027 和原停机板。出生位置为世界系 `(1.0324, 1.0324, 1.8449) m`，偏航 +135°。起飞抬升 0.30 m 后在板上方原地转向约 −140.6°，直飞约 8.60 m，目标为 +X 侧基地朝场内的中央装甲板。板中心参考来自原网格保留区域，约 `(11.585, 0, 1.070) m`。航线为起飞悬停点到板心的三维直线，撞击速度 3 m/s、命中半径 0.15 m。静态预检对原网格检查转向区与整段下降直线的净空，并核对起点仍能看到板面。
 
-准备端和任务端都用 `--task 4`，使用 Task 3 的 PX4 SITL 补丁、OpenVINS、原停机板和仿真 IMU 起步。任务先等 PX4 确认 VIO 高度、速度和水平位置融合。前视双目各输出原生 RGB 320×240。场景、OpenVINS 和深度使用同一套 320×240 标定，视场角和基线沿用原配置。OpenVINS 和深度匹配在内部使用灰度，校正后的彩色左图直接供 YOLO26n，GUI 保留彩色预览。YOLO26n 识别结果与原相机位姿配对。多个框同时出现时，仅接收与配置装甲板位置唯一匹配的观测。识别与测距稳定后视觉接管，保持设定距离。任务确认悬停后再维持 3 仿真秒，随后请求同一 SITL 实例的 PX4 Land，记录接地和解除武装。此 Task 4 Gazebo SITL 入口关闭前向深度走廊门控，双目深度仍用于目标测距。实机入口保留原有门控。
+准备端和任务端都用 `--task 4`，使用 Task 3 的 PX4 SITL 补丁、OpenVINS、原停机板和仿真 IMU 起步。任务先等 PX4 确认 VIO 高度、速度和水平位置融合。前视双目各输出原生 RGB 320×240。场景、OpenVINS 和深度使用同一套 320×240 标定，视场角和基线沿用原配置。OpenVINS 和深度匹配在内部使用灰度，校正后的彩色左图直接供 YOLO26n，GUI 保留彩色预览。YOLO26n 识别结果与原相机位姿配对。多个框同时出现时，仅接收与配置装甲板位置唯一匹配的观测。首帧有效观测即切入视觉引导并继续保持撞击速度，目标丢失后按最后方向继续；命中后记录 ram_impact、转 COMPLETE 并停止下发 setpoint，不请求 Land。此 Task 4 Gazebo SITL 入口关闭前向深度走廊门控，双目深度仍用于目标测距。实机入口保留原有门控。
 
 不启动仿真时只执行配置生成，产出 `world.sdf`、`task4-gazebo.yaml`、`base-standoff-route.json`、`stereo_sim.npz` 和桥接配置。使用独立输出目录。
 
@@ -376,7 +376,7 @@ PYTHONNOUSERSITE=1 BB_TIMING_PROFILE=trial "$TASK_PYTHON" companion/ros2_ws/tool
   "$RUN_DIR" --task 4 --px4 "$PX4_SRC/build/px4_sitl_default/bin/px4"
 ```
 
-任务事件写入 `task4-integrated.jsonl`。关闭走廊门控时记录 `standoff_corridor_gate_disabled`。异常中止会向同一 SITL 实例请求 PX4 Land，并在最多 150 秒墙钟内读取接地和解锁状态。以 `abort_landed_disarmed` 确认中止降落完成。出现 `abort_landing_unconfirmed` 或缺少终态记录时，该次中止降落未验证。按 `standoff_hover_confirmed`、`standoff_land_requested` 和 `complete` 分别读取悬停确认、Land 请求、接地与解除武装。检测器和深度进程各有启动日志。
+任务事件写入 `task4-integrated.jsonl`。关闭走廊门控时记录 `ram_corridor_gate_disabled`。异常中止会向同一 SITL 实例请求 PX4 Land，并在最多 150 秒墙钟内读取接地和解锁状态。以 `abort_landed_disarmed` 确认中止降落完成。出现 `abort_landing_unconfirmed` 或缺少终态记录时，该次中止降落未验证。按 `ram_impact`、`ram_impact` 和 `complete` 分别读取悬停确认、Land 请求、接地与解除武装。检测器和深度进程各有启动日志。
 
 ## 阶段 1：双目、IMU、时钟
 

@@ -13,6 +13,8 @@ from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import String
 from boom_birds_control.runtime_config import DEFAULTS
 
+from .front_standoff_debug import annotate, latestBoxes
+
 
 def pointInBox(depth, box, k):
     x0, y0, x1, y1 = box
@@ -64,6 +66,10 @@ class FrontStandoffDetector(Node):
         self.sync = message_filters.TimeSynchronizer(self.inputs, 3)
         self.sync.registerCallback(self.onPair)
         self.pub = self.create_publisher(String, "/boom_birds/front_standoff/observation", 1)
+        self.annotatedTopic = str(self.declare_parameter(
+            "annotated_topic", "/boom_birds/front_standoff/annotated").value)
+        self.annotated = (self.create_publisher(Image, self.annotatedTopic, 1)
+                          if self.annotatedTopic else None)
         self.create_timer(.02, self.processLatest)
 
     def onPair(self, left, depth, info):
@@ -101,6 +107,13 @@ class FrontStandoffDetector(Node):
         self.pub.publish(String(data=json.dumps(
             dict(stamp_ns=stamp, frame_id=info.header.frame_id, point_m=point, reason=reason),
             allow_nan=False)))
+        # GUI 预览：把已采用/被拒的框画在同一帧校正左图上，与观测同时间戳。
+        if self.annotated is not None:
+            shown = latestBoxes(self.candidateLimit, boxes)
+            frame = annotate(image, shown, accepted=len(shown) if point is not None and shown else 0)
+            message = self.bridge.cv2_to_imgmsg(frame, encoding="bgr8")
+            message.header = info.header
+            self.annotated.publish(message)
 
 
 def main(args=None):

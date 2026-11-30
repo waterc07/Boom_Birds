@@ -87,25 +87,30 @@ def loadTask(path):
             if key == "forward_m" and abs(step[key]) >= task["max_radius_m"]:
                 raise ValueError("flight_task_radius")
     if task["name"] == "front_standoff_hold":
-        from .standoff_flight import MIN_STANDOFF_M, ASSOCIATION_M
+        from .standoff_flight import MAX_RAM_SPEED_M_S, MIN_RAM_SPEED_M_S
         plate = task.get("plate_xy_m")
-        distance = task.get("standoff_m")
+        down = task.get("plate_down_m")
+        speed = task.get("ram_speed_m_s")
+        radius = task.get("impact_radius_m")
+        timeout = task.get("ram_timeout_s")
+        def number(value):
+            return type(value) in (int, float) and math.isfinite(value)
         if (not isinstance(plate, list) or len(plate) != 2
-                or any(type(value) not in (int, float) or not math.isfinite(value) for value in plate)
-                or type(distance) not in (int, float) or not math.isfinite(distance)
-                or distance < MIN_STANDOFF_M
-                or math.hypot(*plate) <= distance + ASSOCIATION_M
-                or task["max_speed_m_s"] > .3 or task["max_accel_m_s2"] > .3):
-            raise ValueError("standoff_geometry_or_limits")
-        scale = 1.-distance/math.hypot(*plate)
-        forward, left = (value*scale for value in plate)
+                or not all(number(value) for value in plate)
+                or not number(down) or not .2 <= down <= 3.
+                or not number(speed) or not MIN_RAM_SPEED_M_S <= speed <= MAX_RAM_SPEED_M_S
+                or speed > task["max_speed_m_s"]
+                or not number(radius) or not .05 <= radius <= .5
+                or not number(timeout) or not 1. <= timeout <= 30.):
+            raise ValueError("ram_geometry_or_limits")
+        forward, left = plate
         turn = steps[:-1]
         if (len(turn) > 1 or (turn and turn[0]["action"] != "turn")
-                or math.hypot(forward, left)+ASSOCIATION_M >= task["max_radius_m"]):
-            raise ValueError("standoff_route_or_radius")
+                or math.hypot(forward, left) >= task["max_radius_m"]):
+            raise ValueError("ram_route_or_radius")
         heading = math.radians(turn[0]["yaw_deg"]) if turn else 0.
         if abs(heading) > math.pi or abs(wrap(math.atan2(left, forward)-heading)) > math.radians(10):
-            raise ValueError("standoff_heading")
+            raise ValueError("ram_heading")
         task["steps"] = [*turn, {"action": "waypoint", "forward_m": forward, "left_m": left}, steps[-1]]
     return task
 
