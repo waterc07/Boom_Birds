@@ -87,6 +87,11 @@ class DepthNode(Node):
         self.declare_parameter("output_scale", 1.0)
         self.declare_parameter("publish_color_preview", False)
         self.declare_parameter("publish_rectified_left", False)
+        self.declare_parameter("rectified_left_color", False)
+        self.rectifiedLeftColor = self.get_parameter("rectified_left_color").value
+        if self.rectifiedLeftColor and (localInput or self.get_parameter("input_transport").value != "raw"
+                                       or not self.get_parameter("publish_rectified_left").value):
+            raise ValueError("rectified_left_color_requires_raw_pair_and_rectified_publisher")
         self.declare_parameter("publish_aux_without_subscribers", False)
         self.declare_parameter("mjpeg_decode_divisor", 1)
         self.declare_parameter("num_disparities", 96)
@@ -385,9 +390,12 @@ class DepthNode(Node):
         self._publishResult(result, msg.header.stamp)
 
     def onPair(self, leftMsg: Image, rightMsg: Image) -> None:
+        if self.rectifiedLeftColor and any(msg.encoding not in ("rgb8", "bgr8") for msg in (leftMsg, rightMsg)):
+            raise ValueError("rectified_left_color_requires_color_stereo_images")
         try:
-            left = self.bridge.imgmsg_to_cv2(leftMsg, desired_encoding="mono8")
-            right = self.bridge.imgmsg_to_cv2(rightMsg, desired_encoding="mono8")
+            encoding = "bgr8" if self.rectifiedLeftColor else "mono8"
+            left = self.bridge.imgmsg_to_cv2(leftMsg, desired_encoding=encoding)
+            right = self.bridge.imgmsg_to_cv2(rightMsg, desired_encoding=encoding)
         except Exception as exc:  # noqa: BLE001
             self.get_logger().error(f"图像解码失败：{exc}")
             raise
@@ -436,12 +444,13 @@ class DepthNode(Node):
         )
         if self.pubRectifiedLeft is not None and self._wantAux(self.pubRectifiedLeft):
             left = result.rectified_a
-            if left.ndim == 3:
+            if left.ndim == 3 and not self.rectifiedLeftColor:
                 left = cv2.cvtColor(left, cv2.COLOR_BGR2GRAY)
+            encoding = "bgr8" if left.ndim == 3 else "mono8"
             size = (self.camera_info["width"], self.camera_info["height"])
-            if left.shape[::-1] != size:
+            if left.shape[1::-1] != size:
                 left = cv2.resize(left, size, interpolation=cv2.INTER_AREA)
-            self.pubRectifiedLeft.publish(self.bridge.cv2_to_imgmsg(left, encoding="mono8", header=header))
+            self.pubRectifiedLeft.publish(self.bridge.cv2_to_imgmsg(left, encoding=encoding, header=header))
         if self.publish_color_preview and self._wantAux(self.pub_preview):
             normalized = np.uint8(
                 np.clip(

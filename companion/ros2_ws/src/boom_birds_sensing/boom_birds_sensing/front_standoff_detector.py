@@ -3,7 +3,6 @@ import json
 import math
 from pathlib import Path
 
-import cv2
 from cv_bridge import CvBridge
 import message_filters
 import numpy as np
@@ -80,10 +79,9 @@ class FrontStandoffDetector(Node):
                 or any(msg.header.frame_id != DEFAULTS.camera_frame for msg in (left, depth, info))
                 or (left.width, left.height) != (info.width, info.height)
                 or (depth.width, depth.height) != (info.width, info.height)
-                or left.encoding != "mono8" or depth.encoding != "32FC1"):
+                or left.encoding not in ("mono8", "bgr8", "rgb8") or depth.encoding != "32FC1"):
             return
-        mono = self.bridge.imgmsg_to_cv2(left, desired_encoding="mono8")
-        image = cv2.cvtColor(mono, cv2.COLOR_GRAY2BGR)
+        image = self.bridge.imgmsg_to_cv2(left, desired_encoding="bgr8")
         result, = self.model.predict(image, imgsz=320, conf=.55,
                                      max_det=max(2, self.candidateLimit), verbose=False)
         boxes = result.boxes.xyxy.cpu().numpy()

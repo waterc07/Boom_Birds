@@ -17,6 +17,14 @@ TAKEOFF_HEIGHT_M = .30
 STANDOFF_M = 2.0
 
 
+def configureStereo(stereo):
+    width, height = stereo["resolution"]
+    fx, fy, cx, cy = stereo["intrinsics"]
+    scaleX, scaleY = 320/width, 240/height
+    stereo.update(resolution=[320, 240], image_format="R8G8B8",
+                  intrinsics=[fx*scaleX, fy*scaleY, cx*scaleX, cy*scaleY])
+
+
 def baseRoute(config):
     spawn = config["scenes"]["rmuc2027"]["spawn_pose"]
     x0, y0, z0, _, _, yaw = spawn
@@ -38,7 +46,7 @@ def baseRoute(config):
         raise ValueError("invalid stereo camera intrinsics")
     camera = config["stereo"]["center_m"]
     lowerEdgePx = cy + fy*(stand[2]+camera[2]-box[2])/(STANDOFF_M-camera[0])
-    if lowerEdgePx >= height-10:
+    if lowerEdgePx >= .98*height:
         raise ValueError("central plate below calibrated forward camera image at standoff")
     return dict(spawn_world=spawn, plate_world_m=plate, plate_xy_m=[forward, left],
                 hover_world_m=stand, standoff_m=STANDOFF_M, turn_deg=turn,

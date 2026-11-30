@@ -173,7 +173,7 @@ MAVROS 是唯一 FCU 连接；IMU 节点不接受旧 connection/baud，端口由
 
 ## 独立 AprilTag 任务输入
 
-`publish_rectified_left` 为定距悬停入口单独启用，在 `<depth_topic>/left_rect` 发布与主深度和 CameraInfo 同时间戳、同光学系及同像素尺寸的 `mono8` 左图。前视检测节点按采集时间戳严格配对三路数据。
+`publish_rectified_left` 为定距悬停入口单独启用，在 `<depth_topic>/left_rect` 发布与主深度和 CameraInfo 同时间戳、同光学系及同像素尺寸的左图，默认编码为 `mono8`。Task 4 在原始彩色双目输入上启用 `rectified_left_color`，输出 `bgr8` 校正左图。前视检测节点按采集时间戳严格配对三路数据。
 
 [无 EGO 任务](../boom_birds_bringup/README.md#独立-apriltag-飞行任务)的 VIO 入口使用前视双目＋IMU 运行 VIO，并计算 32FC1 米制深度供前向走廊检查；不生成地图或 XYZ 点云。下视图像可由外部驱动提供，或显式选择 downward_input:=v4l2；platform_observation_node 只订阅图像。任务将完整 Tag／局部特征与同采样时域的 odom_body、Range 配对，保留原时间；相机/IMU标定与默认导航入口不变。
 

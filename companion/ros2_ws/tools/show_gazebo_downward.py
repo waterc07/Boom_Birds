@@ -83,8 +83,13 @@ class FrontPreview:
     def __init__(self):
         self.previous = self.points = None
 
-    def update(self, gray):
-        view = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    def update(self, image):
+        if image.ndim == 2:
+            gray = image
+            view = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        else:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            view = image.copy()
         if self.previous is not None and self.points is not None:
             points, valid, _ = cv2.calcOpticalFlowPyrLK(self.previous, gray, self.points, None)
             if points is not None and valid is not None:
@@ -259,12 +264,16 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
 
     def receive(side):
         def onImage(msg):
-            if (msg.pixel_format_type != image_pb2.L_INT8 or len(msg.data) != msg.height * msg.step
-                    or msg.step < msg.width):
+            channels = 1 if msg.pixel_format_type == image_pb2.L_INT8 else (
+                3 if side != "downward" and msg.pixel_format_type == image_pb2.RGB_INT8 else 0)
+            rowBytes = msg.width*channels
+            if not channels or len(msg.data) != msg.height*msg.step or msg.step < rowBytes:
                 return
-            gray = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step)[:, :msg.width]
+            pixels = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step)[:, :rowBytes]
+            if channels == 3:
+                pixels = cv2.cvtColor(pixels.reshape(msg.height, msg.width, 3), cv2.COLOR_RGB2BGR)
             stamp = msg.header.stamp.sec + msg.header.stamp.nsec/1e9
-            latest[side] = stamp, gray
+            latest[side] = stamp, pixels
         return onImage
 
     for side in ("downward", *fronts):
@@ -274,12 +283,12 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
     position = TrajectoryPreview(runDirectory, node) if trajectory else None
     lastSnapshot = -math.inf
     while True:
-        for side, (stamp, gray) in tuple(latest.items()):
+        for side, (stamp, pixels) in tuple(latest.items()):
             if stamp <= stamps.get(side, -math.inf):
                 continue
             stamps[side] = stamp
-            rendered[side] = (preview.render(gray, stamp) if side == "downward"
-                              else fronts[side].update(gray))
+            rendered[side] = (preview.render(pixels, stamp) if side == "downward"
+                              else fronts[side].update(pixels))
             if side == "downward" and preview.lastSource == "local_features" and not snapshot.exists():
                 cv2.imwrite(str(snapshot), rendered[side])
         width = 500

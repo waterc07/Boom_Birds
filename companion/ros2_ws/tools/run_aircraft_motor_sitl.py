@@ -133,7 +133,7 @@ def addCamera(body, name, pose, config, opticalFrame, baseline=0.0):
     image = put(camera, "image")
     put(image, "width", width)
     put(image, "height", height)
-    put(image, "format", "L8")
+    put(image, "format", config.get("image_format", "L8"))
     put(image, "anti_aliasing", 0)
     lens = put(camera, "lens")
     intrinsics = put(lens, "intrinsics")

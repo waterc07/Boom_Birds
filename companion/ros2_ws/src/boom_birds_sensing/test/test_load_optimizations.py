@@ -59,7 +59,8 @@ def test_invalid_scale_rejected(scale):
         scaledRawSize(1280, 960, scale)
 
 
-def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
+@pytest.mark.parametrize("color", [False, True])
+def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract(color):
     node = DepthNode.__new__(DepthNode)
     node.priorBuffer = None
     node.output_scale = 1.
@@ -76,7 +77,9 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
     node.stats = dict(valid_ratio_sum=0., compute_ms_sum=0., over_range=0)
     xyz = np.ones((2, 2, 3), np.float32)
     xyz[0, 1] = np.nan
-    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz, rectified_a=np.ones((2, 2), np.uint8),
+    leftPixels = np.full((2, 2, 3), (1, 70, 200), dtype=np.uint8) if color else np.ones((2, 2), np.uint8)
+    node.rectifiedLeftColor = color
+    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz, rectified_a=leftPixels,
                              valid=np.array([[True, False], [True, True]]), timings={"compute_ms": 1.})
     stamp = Header().stamp
     node.pubRectifiedLeft = Publisher()
@@ -91,7 +94,8 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
     depth = node.bridge.imgmsg_to_cv2(node.pub_depth.messages[-1])
     np.testing.assert_array_equal(depth, result.depth)
     left = node.pubRectifiedLeft.messages[-1]
-    assert left.encoding == "mono8" and left.header == node.pub_depth.messages[-1].header
+    assert left.encoding == ("bgr8" if color else "mono8")
+    assert left.header == node.pub_depth.messages[-1].header
     np.testing.assert_array_equal(node.bridge.imgmsg_to_cv2(left), result.rectified_a)
     cloud = node.pub_xyz.messages[-1]
     assert cloud.header.stamp == stamp and not cloud.is_dense

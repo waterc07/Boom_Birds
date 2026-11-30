@@ -94,6 +94,9 @@ def main():
     os.environ.update(FASTDDS_DEFAULT_PROFILES_FILE=str(dds), FASTRTPS_DEFAULT_PROFILES_FILE=str(dds))
     config=yaml.safe_load((sim.SIM/'config/aircraft_340g.yaml').read_text())
     config['stereo']['rate_hz'] = 15 if args.task != '1' else 2
+    if args.task == "4":
+        from base_standoff_gazebo import configureStereo
+        configureStereo(config["stereo"])
     curve=sim.ThrustCurve(assets/'models/aircraft_340g_collision/motor_thrust.yaml')
     model,params=sim.buildModel(px,assets,curve,config)
     for resource in ('magnetometer_sensor','air_pressure_sensor','navsat_sensor'):
@@ -268,7 +271,8 @@ def main():
         if args.task == "4":
             processes.append(start([str(depthBinary), "--ros-args", "-p", "use_sim_time:=true",
                                     "-p", f"calibration_file:={out}/stereo_sim.npz",
-                                    "-p", "publish_rectified_left:=true", "-p", "publish_xyz:=false",
+                                    "-p", "publish_rectified_left:=true", "-p", "rectified_left_color:=true",
+                                    "-p", "publish_xyz:=false",
                                     "-p", "publish_compact_xyz:=false", "-p", "publish_depth_compat:=false",
                                     "-p", "max_processing_rate_hz:=8.0", "-p", "opencv_threads:=1",
                                     "-p", "process_latest_only:=true"], "standoff-depth"))
