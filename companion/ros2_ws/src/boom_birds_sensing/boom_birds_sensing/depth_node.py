@@ -86,6 +86,7 @@ class DepthNode(Node):
         self.declare_parameter("sync_queue_depth", 10)
         self.declare_parameter("output_scale", 1.0)
         self.declare_parameter("publish_color_preview", False)
+        self.declare_parameter("publish_rectified_left", False)
         self.declare_parameter("publish_aux_without_subscribers", False)
         self.declare_parameter("mjpeg_decode_divisor", 1)
         self.declare_parameter("num_disparities", 96)
@@ -195,6 +196,10 @@ class DepthNode(Node):
         )
         self.publish_color_preview = bool(self.get_parameter("publish_color_preview").value)
         self.pub_preview = self.create_publisher(Image, DEFAULTS.depth_preview_topic, imageQos)
+        self.pubRectifiedLeft = None
+        if self.get_parameter("publish_rectified_left").value:
+            self.pubRectifiedLeft = self.create_publisher(
+                Image, self.get_parameter("depth_topic").value + "/left_rect", imageQos)
         self.pub_xyz = self.create_publisher(
             PointCloud2, self.get_parameter("xyz_topic").value, imageQos
         )
@@ -429,6 +434,14 @@ class DepthNode(Node):
         self.pub_depth.publish(
             self.bridge.cv2_to_imgmsg(depthNan, encoding="32FC1", header=header)
         )
+        if self.pubRectifiedLeft is not None and self._wantAux(self.pubRectifiedLeft):
+            left = result.rectified_a
+            if left.ndim == 3:
+                left = cv2.cvtColor(left, cv2.COLOR_BGR2GRAY)
+            size = (self.camera_info["width"], self.camera_info["height"])
+            if left.shape[::-1] != size:
+                left = cv2.resize(left, size, interpolation=cv2.INTER_AREA)
+            self.pubRectifiedLeft.publish(self.bridge.cv2_to_imgmsg(left, encoding="mono8", header=header))
         if self.publish_color_preview and self._wantAux(self.pub_preview):
             normalized = np.uint8(
                 np.clip(

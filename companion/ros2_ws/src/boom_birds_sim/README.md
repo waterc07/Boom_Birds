@@ -316,6 +316,68 @@ Task 3 主视角默认从机身斜后上方跟随 `aircraft_340g`。主窗口的
 python3 companion/ros2_ws/tools/plot_gazebo_vio_trajectory.py "$RUN_DIR" --out "$RUN_DIR/vio-comparison.png"
 ```
 
+### Task 4 27UC 基地前定距悬停
+
+沿用完整 RMUC2027 和原停机板。出生位置为世界系 `(1.0324, 1.0324, 1.8449) m`，偏航 +135°。起飞抬升 0.30 m 后在板上方原地转向约 −140.6°，直飞约 8.60 m，目标为 +X 侧基地朝场内的中央装甲板。板中心参考来自原网格保留区域，约 `(11.585, 0, 1.070) m`。停靠距离使用 2.0 m，保留原前视相机安装，同时使板下沿在标称悬停位仍落入图像。静态预检对原网格检查转向和水平直飞净空。
+
+准备端和任务端都用 `--task 4`，使用 Task 3 的 PX4 SITL 补丁、OpenVINS、原停机板和仿真 IMU 起步。任务先等 PX4 确认 VIO 高度、速度和水平位置融合。前视深度接 Gazebo 双目，YOLO26n 识别结果与原相机位姿配对。多个框同时出现时，仅接收与配置装甲板位置唯一匹配的观测。识别与测距稳定后视觉接管，保持设定距离。任务确认悬停后再维持 3 仿真秒，随后请求同一 SITL 实例的 PX4 Land，记录接地和解除武装。前向深度走廊检查沿用现有门控。
+
+不启动仿真时只执行配置生成，产出 `world.sdf`、`task4-gazebo.yaml`、`base-standoff-route.json`、`stereo_sim.npz` 和桥接配置。使用独立输出目录。
+
+```bash
+PYTHONNOUSERSITE=1 /usr/bin/python3 companion/ros2_ws/tools/prepare_task1_gazebo.py \
+  --task 4 --generate-only --assets "$ASSET_DIR" --px4 "$PX4_SRC" --out "$CONFIG_DIR"
+```
+
+#### 在已配置 Task 3 的电脑上拉取 Task 4
+
+在 Ubuntu 24.04 WSL 的 Boom_Birds 仓库根目录执行：
+
+```bash
+git pull --ff-only origin main
+git submodule update --init --recursive
+source /opt/ros/jazzy/setup.bash
+bash companion/ros2_ws/tools/setup_python_env.sh --install
+export TASK_PYTHON="$PWD/companion/ros2_ws/.venv/bin/python"
+task4Build="$HOME/bb_build/task4"
+export ROS_INSTALL="$task4Build/install"
+BUILD_BASE="$task4Build/build" INSTALL_BASE="$ROS_INSTALL" LOG_BASE="$task4Build/log" \
+  bash companion/ros2_ws/tools/build_all.sh --packages-up-to boom_birds_bringup boom_birds_sim ov_msckf
+```
+
+复用上次 Task 3 的机体资产（目录内包含 `collision-geometry.json` 和 `models/`）以及打好 #28283 回移植和测距地形补丁的 PX4 SITL 源码与构建。如果 PX4 尚未构建，按上面的 Task 2/3 说明准备，确认 `$PX4_SRC/build/px4_sitl_default/bin/px4` 存在。仿真地图随仓库提供。装甲板模型使用该电脑训练完成后归档的 `runs/yolo26n_320_500e/weights/best.pt`，SHA-256 为 `209859c594ce37675cc146dbd06c5a9bae349077a7ac09eb67fa5e171c7fbfa7`。
+
+为检测进程准备与 ROS Jazzy 同为 Python 3.12 的独立 CPU 环境。已有能导入 Ultralytics 和 `cv_bridge` 的 3.12 环境时，直接设置 `DETECTOR_PYTHON`。
+
+```bash
+detectorEnv="$HOME/bb_build/task4/detector-venv"
+python3 -m venv --system-site-packages "$detectorEnv"
+export DETECTOR_PYTHON="$detectorEnv/bin/python"
+PYTHONNOUSERSITE=1 "$DETECTOR_PYTHON" -m pip install \
+  'torch==2.7.0' 'torchvision==0.22.0' --index-url https://download.pytorch.org/whl/cpu
+PYTHONNOUSERSITE=1 "$DETECTOR_PYTHON" -m pip install \
+  'ultralytics==8.4.211' 'numpy==1.26.4' 'opencv-python<4.12'
+```
+
+运行命令中的变量在两个 WSL 终端设置为相同值。旧机已传过 Task 3 资产时，`ASSET_DIR` 可用 `$HOME/workspace/boom-birds-task3-deps/assets`。按本机路径设置 `PX4_SRC` 和 `ARMOR_WEIGHTS`，并启用 Gazebo 配置发现路径 `export GZ_CONFIG_PATH="/usr/share/gz:${GZ_CONFIG_PATH:-}"`。
+
+以后运行时使用新的 `RUN_DIR`。两端加载含更新后的 `boom_birds_bringup`、`boom_birds_sensing` 和 `ov_msckf` 的 ROS 安装环境。`TASK_PYTHON` 使用能导入 pymavlink 和 Gazebo 绑定的项目 Python 环境。检测端的 `DETECTOR_PYTHON` 需能导入 ROS Jazzy 的 Python 模块、OpenCV 和 Ultralytics，`ARMOR_WEIGHTS` 指向归档的 YOLO26n `best.pt`。
+
+```bash
+source "$ROS_INSTALL/setup.bash"
+PYTHONNOUSERSITE=1 "$TASK_PYTHON" companion/ros2_ws/tools/prepare_task1_gazebo.py \
+  --task 4 --assets "$ASSET_DIR" --px4 "$PX4_SRC" --out "$RUN_DIR" \
+  --armor-weights "$ARMOR_WEIGHTS" --detector-python "$DETECTOR_PYTHON"
+```
+
+```bash
+source "$ROS_INSTALL/setup.bash"
+PYTHONNOUSERSITE=1 BB_TIMING_PROFILE=trial "$TASK_PYTHON" companion/ros2_ws/tools/run_task1_gazebo.py \
+  "$RUN_DIR" --task 4 --px4 "$PX4_SRC/build/px4_sitl_default/bin/px4"
+```
+
+任务事件写入 `task4-integrated.jsonl`。按 `standoff_hover_confirmed`、`standoff_land_requested` 和 `complete` 分别读取悬停确认、Land 请求、接地与解除武装。检测器和深度进程各有启动日志。
+
 ## 阶段 1：双目、IMU、时钟
 
 ~~~bash

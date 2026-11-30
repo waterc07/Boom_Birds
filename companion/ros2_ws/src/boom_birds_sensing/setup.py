@@ -24,6 +24,7 @@ setup(
             "shared_stereo_depth = boom_birds_sensing.shared_stereo_depth:main",
             # 深度计算与发布（32FC1 米制 / NaN）
             "depth_node = boom_birds_sensing.depth_node:main",
+            "front_standoff_detector = boom_birds_sensing.front_standoff_detector:main",
             # 位姿适配（按采集时间配对/插值）
             "pose_adapter = boom_birds_sensing.pose_adapter:main",
             # 飞控 IMU 上行（PX4 MAVLink HIGHRES_IMU + TIMESYNC）

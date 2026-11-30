@@ -86,6 +86,27 @@ def loadTask(path):
                 raise ValueError("flight_task_step_value")
             if key == "forward_m" and abs(step[key]) >= task["max_radius_m"]:
                 raise ValueError("flight_task_radius")
+    if task["name"] == "front_standoff_hold":
+        from .standoff_flight import MIN_STANDOFF_M, ASSOCIATION_M
+        plate = task.get("plate_xy_m")
+        distance = task.get("standoff_m")
+        if (not isinstance(plate, list) or len(plate) != 2
+                or any(type(value) not in (int, float) or not math.isfinite(value) for value in plate)
+                or type(distance) not in (int, float) or not math.isfinite(distance)
+                or distance < MIN_STANDOFF_M
+                or math.hypot(*plate) <= distance + ASSOCIATION_M
+                or task["max_speed_m_s"] > .3 or task["max_accel_m_s2"] > .3):
+            raise ValueError("standoff_geometry_or_limits")
+        scale = 1.-distance/math.hypot(*plate)
+        forward, left = (value*scale for value in plate)
+        turn = steps[:-1]
+        if (len(turn) > 1 or (turn and turn[0]["action"] != "turn")
+                or math.hypot(forward, left)+ASSOCIATION_M >= task["max_radius_m"]):
+            raise ValueError("standoff_route_or_radius")
+        heading = math.radians(turn[0]["yaw_deg"]) if turn else 0.
+        if abs(heading) > math.pi or abs(wrap(math.atan2(left, forward)-heading)) > math.radians(10):
+            raise ValueError("standoff_heading")
+        task["steps"] = [*turn, {"action": "waypoint", "forward_m": forward, "left_m": left}, steps[-1]]
     return task
 
 
@@ -108,7 +129,11 @@ def taskFromProfile(config, profile, task, obstacleConfig, *, handover=False):
         raise ValueError("tag_task_exceeds_controller_limits")
     if obstacleConfig.braking_accel_m_s2 > limits.max_acceleration:
         raise ValueError("obstacle_braking_exceeds_controller")
-    return TagFlightTask(config, mission, task, obstacleConfig, handover=handover,
+    taskType = TagFlightTask
+    if task["name"] == "front_standoff_hold":
+        from .standoff_flight import StandoffFlightTask
+        taskType = StandoffFlightTask
+    return taskType(config, mission, task, obstacleConfig, handover=handover,
                          velocityMode=profile.get("control_mode")=="px4_velocity")
 
 
@@ -128,13 +153,20 @@ def validateTaskConfig(config, profile, task, tagProfile, obstacleProfile, obsta
         raise ValueError("tag_test_only_requires_dry_run")
     simulatedRoute = (simulation and testOnly and airborneLanding and px4LocalFeedback
                       and task["name"] in ("tag_return_turn", "tag_arena_laps"))
+    standoff = task["name"] == "front_standoff_hold"
+    simulatedStandoff = (standoff and simulation and testOnly and airborneLanding and px4LocalFeedback
+                         and controlMode == "px4_velocity" and flightTrial and not handover)
     if px4LocalFeedback and (not flightTrial or handover
-                             or (task["name"] != "tag_takeoff_land" and not simulatedRoute)):
+                             or (task["name"] != "tag_takeoff_land" and not (simulatedRoute or simulatedStandoff))):
         raise ValueError("px4_local_feedback_requires_task1_trial")
     if airborneLanding and not px4LocalFeedback:
         raise ValueError(airborneMessage)
-    if not simulatedRoute:
-        if any(step["action"] == "waypoint" for step in task["steps"]):
+    if standoff and not simulatedStandoff and (
+            not dryRun or handover or airborneLanding or px4LocalFeedback
+            or controlMode != "px4_velocity" or task["steps"][0]["action"] == "turn"):
+        raise ValueError("standoff_requires_dry_run_velocity_and_forward_depth")
+    if not (simulatedRoute or simulatedStandoff):
+        if not standoff and any(step["action"] == "waypoint" for step in task["steps"]):
             raise ValueError("arena_waypoints_require_isolated_simulation")
         validateTrialTask([profile, tagProfile, obstacleProfile], task)
     return taskFromProfile(config, profile, task, obstacleConfig, handover=handover)

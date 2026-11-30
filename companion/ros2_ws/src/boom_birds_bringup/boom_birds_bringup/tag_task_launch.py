@@ -121,6 +121,14 @@ def taskNodes(context):
         if not device or Path(device).resolve()==Path(get("camera_device")).resolve():
             raise ValueError("downward_requires_distinct_explicit_device")
     task = loadTask(get("flight_task_file"))
+    standoff = task["name"] == "front_standoff_hold"
+    weights = LaunchConfiguration("armor_weights_file", default="").perform(context)
+    if standoff:
+        if (not dryRun or boolean("allow_arming") or boolean("allow_hardware_actions")
+                or not startSensing or depthRoi):
+            raise ValueError("standoff_requires_owned_full_depth_and_dry_run")
+        if Path(weights).suffix != ".pt" or not Path(weights).is_file():
+            raise ValueError("standoff_armor_weights_file_required")
     tagProfile = readYaml(get("tag_config_file"))
     obstacleProfile = readYaml(get("obstacle_config_file"))
     from .task_depth_guard import loadObstacleConfig
@@ -169,6 +177,9 @@ def taskNodes(context):
                      "image_topic": get("downward_image_topic"),"image_frame_id":get("downward_frame_id"),"feature_tracking_enabled":featureTracking,
                      "max_processing_rate_hz":10. if get("tag_compute_profile")=="basic" else 0.}])
     result = [controller, mission, detector]
+    if standoff:
+        result.append(Node(package="boom_birds_sensing", executable="front_standoff_detector",
+            output="screen", parameters=[{"weights_file": str(Path(weights).resolve())}]))
     if fastStart:
         result.append(Node(package="boom_birds_sensing",executable="mavros_observation_relay",output="screen"))
     if downwardInput=="v4l2":
@@ -202,6 +213,8 @@ def taskNodes(context):
             "process_latest_only": True, "max_processing_rate_hz": 15.,
             "opencv_threads": 2, "image_queue_depth": 2, "sync_queue_depth": 2,
             "publish_xyz": False, "publish_compact_xyz": False, "publish_depth_compat": False, **compute["depth"]}
+        if standoff:
+            depthParameters["publish_rectified_left"] = True
         if depthRoi:
             depthParameters.update(roi_demand_topic=DEFAULTS.depth_topic + "/execution_envelope",
                 roi_margin_fraction=0.5, roi_timeout_s=0.1)
@@ -275,5 +288,9 @@ def taskLaunch(name):
         "handover": "false", "platform_status_timeout_s": "0.5",
         "depth_roi": "false", "shared_decode": "true", "tag_compute_profile": "basic", "fast_start":"false", "px4_local_feedback":"false", "airborne_landing":"false", "feature_tracking_diagnostics": "false",
         "compute_log_directory": "", "platform_trace_directory": ""}
-    return LaunchDescription([DeclareLaunchArgument(k, default_value=v) for k,v in defaults.items()]
+    required = []
+    if name == "front_standoff_hold":
+        defaults.pop("flight_task_file")
+        required = [DeclareLaunchArgument("flight_task_file"), DeclareLaunchArgument("armor_weights_file")]
+    return LaunchDescription(required + [DeclareLaunchArgument(k, default_value=v) for k,v in defaults.items()]
                              + [OpaqueFunction(function=taskNodes)])

@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import time
+import numpy as np
 import yaml
 import rclpy
 import signal
@@ -74,12 +75,21 @@ class TagFlightNode(LifecycleNode):
                                       simulation=simulation, px4LocalFeedback=self.px4LocalFeedback,
                                       airborneLanding=airborneLanding)
         self.fsm.airborneLanding = airborneLanding
-        self.fsm.useForwardDepth = not self.px4LocalFeedback
+        from .standoff_flight import OBSERVATION_TOPIC, TASK_NAME
+        self.standoff = task["name"] == TASK_NAME
+        self.simulatedStandoff = self.standoff and simulation and self.px4LocalFeedback
+        self.fsm.useForwardDepth = self.standoff or not self.px4LocalFeedback
         self.fsm.relaxTrialDepthCoverage = self.flightTrial and task["name"] == "tag_takeoff_land" and not self.px4LocalFeedback
         self.tracker = TagLandingFix(tagProfile, testOnly=testOnly)
         from .task_depth_bridge import TaskDepthBridge
-        self.depthBridge = (None if self.px4LocalFeedback else
-                            TaskDepthBridge(self, obstacleConfig, fixedFloor=not self.fsm.relaxTrialDepthCoverage))
+        self.depthBridge = (TaskDepthBridge(self, obstacleConfig, fixedFloor=not self.fsm.relaxTrialDepthCoverage)
+                            if self.fsm.useForwardDepth else None)
+        self.frontObservation = None
+        self.lastFrontNs = 0
+        if self.standoff:
+            if self.get_parameter("depth_roi").value:
+                raise ValueError("standoff_requires_full_depth_image")
+            self.create_subscription(String, OBSERVATION_TOPIC, self.onFrontObservation, 1)
         self.tagClockStamp = self.tagMonoStamp = None
         self._landingSamplesAfter = None
         self.declare_parameter("require_landing_inputs",True)
@@ -133,6 +143,12 @@ class TagFlightNode(LifecycleNode):
                 self.fsm.lastTagStamp = self.fsm.tagCaptureStamp = None
                 # 状态与观测走不同话题，只用代次回读之后采集的样本。
                 self._landingSamplesAfter = stamp
+                if self.simulatedStandoff:
+                    self.frontObservation = self.fsm.frontFix = None
+                    self.lastFrontNs = 0
+                    self.depthBridge.cameras.clear()
+                    self.depthBridge.pending = None
+                    self.depthBridge.guard.invalidate("standoff_frame_reset")
                 # ROS 对时可能回拨，旧代次的时间戳不能拒绝新状态。
                 self.control = None
         super()._controlStatus(msg)
@@ -194,6 +210,60 @@ class TagFlightNode(LifecycleNode):
             self.featureFix.reset()
             self.featureFix.reason="feature_wire_invalid"
 
+    def onFrontObservation(self, message):
+        try:
+            sample = json.loads(message.data)
+            stampNs, point, reason = sample["stamp_ns"], sample["point_m"], sample["reason"]
+            if type(stampNs) is not int or stampNs <= 0 or sample["frame_id"] != DEFAULTS.camera_frame:
+                raise ValueError("front_observation_header")
+            if reason == "ok":
+                points = [point]
+            elif reason == "candidates" and self.simulatedStandoff and isinstance(point, list) and 1 <= len(point) <= 8:
+                points = point
+            elif reason in ("no_detection", "range_unavailable", "ambiguous_detection") and point is None:
+                points = []
+            else:
+                raise ValueError("front_observation_wire")
+            if any(not isinstance(p, list) or len(p) != 3
+                   or any(type(v) not in (int, float) or not math.isfinite(v) for v in p)
+                   or not .2 <= p[2] <= DEFAULTS.depth_max_range_m for p in points):
+                raise ValueError("front_observation_point")
+            if (stampNs <= self.lastFrontNs or stampNs > self.get_clock().now().nanoseconds
+                    or not self._acceptLandingSample(stampNs*1e-9)):
+                self.frontObservation = None
+                return
+            self.lastFrontNs = stampNs
+            self.frontObservation = (stampNs, points, reason)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            self.frontObservation = None
+
+    def frontSample(self, now):
+        from .standoff_flight import ASSOCIATION_M, FrontFix, OBSERVATION_TIMEOUT_S
+        if self.frontObservation is None:
+            return False, None
+        stampNs, points, reason = self.frontObservation
+        stamp = stampNs*1e-9
+        age = self.rosNow()-stamp
+        if not 0 <= age <= OBSERVATION_TIMEOUT_S:
+            return False, None
+        if not points:
+            return (reason == "no_detection" or self.simulatedStandoff), None
+        cameras = self.depthBridge.cameras
+        if not cameras:
+            return self.simulatedStandoff, None
+        cameraStamp, worldCamera = min(cameras, key=lambda item: abs(item[0]-stamp))
+        if abs(stamp-cameraStamp) > self.fsm.obstacleConfig.pair_tolerance_s:
+            return self.simulatedStandoff, None
+        worldPoints = [(worldCamera[:3, :3] @ np.array(p) + worldCamera[:3, 3])[:2] for p in points]
+        if self.simulatedStandoff:
+            anchor = self.fsm.plateXY
+            if anchor is None:
+                return True, None
+            worldPoints = [p for p in worldPoints if math.dist(p, anchor) <= ASSOCIATION_M]
+            if len(worldPoints) != 1:
+                return True, None
+        return True, FrontFix(stampNs, now-age, tuple(float(v) for v in worldPoints[0]))
+
     def _mission(self, request, response):
         if request.action == request.START:
             # 交接任务必须在解锁前证明计算释放服务存在；否则交接后无法确认 VIO 退出。
@@ -205,6 +275,12 @@ class TagFlightNode(LifecycleNode):
             if self.requireLandingInputs and not self.landingInputs(time.monotonic()):
                 response.accepted=False;response.session_id=self.fsm.session or ""
                 response.state=self.fsm.state.value;response.reason=self.inputReason
+                return response
+            if self.standoff and not self.frontSample(time.monotonic())[0]:
+                response.accepted = False
+                response.session_id = self.fsm.session or ""
+                response.state = self.fsm.state.value
+                response.reason = "front_standoff_observation_unavailable"
                 return response
             # The file owns the route; Mission.goal must not change it.
             request.goal.x = request.goal.y = request.goal.z = 0.
@@ -250,7 +326,8 @@ class TagFlightNode(LifecycleNode):
                     and self.fsm.groundZ is not None
                     and status.control_position_world.z-self.fsm.groundZ <= self.fsm.task["final_land_height_m"])
         transitRangeOptional = self.rangeOptionalInTransit and (
-            (self.fsm.state == State.EXECUTING and self.fsm.phase in ("MOVE", "TURN", "RETURN_LANDING"))
+            (self.fsm.state == State.EXECUTING and self.fsm.phase in ("MOVE", "TURN", "RETURN_LANDING", "STANDOFF_TRANSIT",
+                                                            "STANDOFF_ALIGN", "STANDOFF_HOVER", "STANDOFF_HOLD"))
             or (self.fsm.state == State.LANDING and self.fsm.phase == "TAG_ACQUIRE"))
         self.inputDetail = dict(image_fresh=imageFresh, range_fresh=rangeFresh,
             range_optional_in_transit=transitRangeOptional,
@@ -274,6 +351,8 @@ class TagFlightNode(LifecycleNode):
         if self.depthBridge is not None:
             self.fsm.obstacle = self.depthBridge.evaluate()
         self.fsm.landingInputsReady=self.landingInputs(now)
+        if self.standoff:
+            self.fsm.frontReady, self.fsm.frontFix = self.frontSample(now)
         status = self.control
         if (status is not None and status.control_pose_known
                 and 0 <= now-self.controlReceived <= self.config.pose_timeout_s
@@ -324,6 +403,9 @@ class TagFlightNode(LifecycleNode):
         self.pubTask.publish(String(data=json.dumps(dict(task=self.fsm.task["name"],
             state=self.fsm.state.value, phase=self.fsm.phase, stage=self.fsm.stageIndex,
             reason=self.fsm.reason, tag_reason=self.tracker.reason,
+            standoff_hover_reached=(self.fsm.hoverReached if self.standoff else None),
+            standoff_front_samples=(self.fsm.frontSamples if self.standoff else None),
+            standoff_last_range_m=(self.fsm.lastStandoffRange if self.standoff else None),
             tag_input_reason=None if self.tracker.pending is None else self.tracker.pending.reason,
             route_reached=self.fsm.goal_reached and not self.fsm.obstacleMissionFailed,
             complete=(self.fsm.state == State.COMPLETE and not self.fsm.obstacleMissionFailed

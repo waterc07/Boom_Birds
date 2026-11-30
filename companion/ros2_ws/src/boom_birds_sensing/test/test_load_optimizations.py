@@ -76,10 +76,11 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
     node.stats = dict(valid_ratio_sum=0., compute_ms_sum=0., over_range=0)
     xyz = np.ones((2, 2, 3), np.float32)
     xyz[0, 1] = np.nan
-    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz,
+    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz, rectified_a=np.ones((2, 2), np.uint8),
                              valid=np.array([[True, False], [True, True]]), timings={"compute_ms": 1.})
     stamp = Header().stamp
-    aux = [node.pub_preview, node.pub_depth_compat, node.pub_xyz, node.pub_xyz_valid]
+    node.pubRectifiedLeft = Publisher()
+    aux = [node.pub_preview, node.pub_depth_compat, node.pub_xyz, node.pub_xyz_valid, node.pubRectifiedLeft]
     node._publishResult(result, stamp)
     assert len(node.pub_depth.messages) == len(node.pub_info.messages) == 1
     assert all(not p.messages for p in aux)
@@ -89,6 +90,9 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
     assert all(len(p.messages) == 1 for p in aux)
     depth = node.bridge.imgmsg_to_cv2(node.pub_depth.messages[-1])
     np.testing.assert_array_equal(depth, result.depth)
+    left = node.pubRectifiedLeft.messages[-1]
+    assert left.encoding == "mono8" and left.header == node.pub_depth.messages[-1].header
+    np.testing.assert_array_equal(node.bridge.imgmsg_to_cv2(left), result.rectified_a)
     cloud = node.pub_xyz.messages[-1]
     assert cloud.header.stamp == stamp and not cloud.is_dense
     assert np.isnan(np.frombuffer(cloud.data, dtype="<f4").reshape(2, 2, 3)[0, 1]).all()

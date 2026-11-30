@@ -1,4 +1,4 @@
-"""生成 27UC 场景并启动任务 1～3 的本机 Gazebo、PX4 SITL 和 ROS 输入。"""
+"""生成 27UC 场景并启动任务 1～4 的本机 Gazebo、PX4 SITL 和 ROS 输入。"""
 
 import argparse
 from contextlib import ExitStack
@@ -68,8 +68,18 @@ def main():
     parser.add_argument("--px4", type=Path, default=Path.home() / "PX4-Autopilot")
     parser.add_argument("--ros-domain", type=int, default=58)
     parser.add_argument("--hide-camera", action="store_true")
-    parser.add_argument("--task", choices=("1", "2", "3"), default="1")
+    parser.add_argument("--task", choices=("1", "2", "3", "4"), default="1")
+    parser.add_argument("--generate-only", action="store_true", help="only write scene and task files")
+    parser.add_argument("--armor-weights", type=Path, help="Task 4 armor best.pt")
+    parser.add_argument("--detector-python", type=Path, default=Path(sys.executable),
+                        help="Task 4 ROS-compatible Python with Ultralytics")
     args = parser.parse_args()
+    if args.task == "4":
+        if args.terrain is not None:
+            parser.error("Task 4 uses the original full RMUC2027 collision map")
+        if not args.generate_only and (args.armor_weights is None or args.armor_weights.suffix != ".pt"
+                                        or not args.armor_weights.is_file()):
+            parser.error("Task 4 requires --armor-weights with the local best.pt")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     px = args.px4.resolve(strict=True)
@@ -101,21 +111,26 @@ def main():
     imuSensor.find("update_rate").text = str(round(1.0 / step))
     if args.task != "1":
         from task2_gazebo_vio import writeVioConfig
-        from ament_index_python.packages import get_package_prefix
         gravityElement = world.find("gravity")
         if gravityElement is None:
             gravityElement = sim.put(world, "gravity", "0 0 -9.8")
         gravity = math.hypot(*(float(value) for value in gravityElement.text.split()))
         vioConfig = writeVioConfig(out, config["stereo"], imuSensor, gravity)
-        vioBinary = Path(get_package_prefix("ov_msckf")) / "lib/ov_msckf/run_subscribe_msckf"
-        if not vioBinary.is_file():
-            raise RuntimeError("OpenVINS executable not found in the sourced ROS install")
+        if not args.generate_only:
+            from ament_index_python.packages import get_package_prefix
+            vioBinary = Path(get_package_prefix("ov_msckf")) / "lib/ov_msckf/run_subscribe_msckf"
+            if not vioBinary.is_file():
+                raise RuntimeError("OpenVINS executable not found in the sourced ROS install")
     for item in world.findall('plugin'):
         if item.get('filename') in ('gz-sim-air-pressure-system','gz-sim-navsat-system','gz-sim-magnetometer-system'):
             world.remove(item)
     if args.terrain is None:
         terrainDir = sim.SIM / "assets/rmuc2027/models/rmuc2027_terrain"
         padXY = config["scenes"]["rmuc2027"]["landing_deck"]["pose"][:2]
+        if args.task == "4":
+            from base_standoff_gazebo import writeRoute
+            writeRoute(out, config, terrainDir)
+            sim.saveStereoCalibration(out, config["stereo"])
         compactTerrainVisuals(terrainDir, world, out, padXY)
     else:
         world.remove(world.find('include'))
@@ -140,7 +155,7 @@ def main():
     scene = config["scenes"]["rmuc2027"]
     (out / "task-number").write_text(args.task + "\n")
     worldFile.write(out/'base.sdf',encoding='utf-8')
-    if args.task == "3" and not args.hide_camera:
+    if args.task in ("3", "4") and not args.hide_camera:
         truth = sim.put(model, "plugin", filename="gz-sim-pose-publisher-system",
                         name="gz::sim::systems::PosePublisher")
         for key, value in (("publish_model_pose", "true"), ("publish_link_pose", "false"),
@@ -175,6 +190,16 @@ def main():
 </plugin>
 """
     (out/'gui.config').write_text(gui)
+    if args.generate_only:
+        print(out)
+        return
+    if args.task == "4":
+        from ament_index_python.packages import get_package_prefix
+        depthBinary = Path(get_package_prefix("boom_birds_sensing"))/"lib/boom_birds_sensing/depth_node"
+        detectorPython = args.detector_python.resolve(strict=True)
+        subprocess.run([str(detectorPython), "-c",
+                        "import cv_bridge, message_filters, rclpy, ultralytics; "
+                        "import boom_birds_sensing.front_standoff_detector"], check=True)
     for name in tuple(os.environ):
         if name.startswith('PX4_PARAM_') or name=='ROS_LOCALHOST_ONLY':
             del os.environ[name]
@@ -222,7 +247,7 @@ def main():
             time.sleep(.025)
         if scan[4] < 12:
             raise RuntimeError("Gazebo sensors did not start")
-        if args.task == "3":
+        if args.task in ("3", "4") and not args.hide_camera:
             following = enableAircraftFollow()
             print(f"Gazebo camera follow {sim.AIRCRAFT}: {following}", flush=True)
         autopilot=start([str(build/'bin/px4'),str(build/'etc'),'-d','-i','1'],'px4')
@@ -240,6 +265,16 @@ def main():
             processes.append(start([str(vioBinary), str(vioConfig), "--ros-args", "-r", "__ns:=/ov_msckf",
                                     "-p", "use_sim_time:=true", "-p", "camera_diagnostics:=true",
                                     "-p", "verbosity:=INFO"], "openvins"))
+        if args.task == "4":
+            processes.append(start([str(depthBinary), "--ros-args", "-p", "use_sim_time:=true",
+                                    "-p", f"calibration_file:={out}/stereo_sim.npz",
+                                    "-p", "publish_rectified_left:=true", "-p", "publish_xyz:=false",
+                                    "-p", "publish_compact_xyz:=false", "-p", "publish_depth_compat:=false",
+                                    "-p", "max_processing_rate_hz:=8.0", "-p", "opencv_threads:=1",
+                                    "-p", "process_latest_only:=true"], "standoff-depth"))
+            processes.append(start([str(detectorPython), "-m", "boom_birds_sensing.front_standoff_detector",
+                                    "--ros-args", "-p", "use_sim_time:=true", "-p", "candidate_limit:=6",
+                                    "-p", f"weights_file:={args.armor_weights.resolve()}"], "standoff-detector"))
         lastHeartbeat=lastLog=0
         with (out/'range.log').open('w',buffering=1) as evidence:
             while all(p.poll() is None for p in processes):
