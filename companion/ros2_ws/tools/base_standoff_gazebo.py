@@ -18,6 +18,8 @@ RAM_SPEED_M_S = 3.0
 IMPACT_RADIUS_M = .15
 RAM_TIMEOUT_S = 6.0
 MAX_RAM_ACCEL_M_S2 = 2.0
+# 末段 1.0 m 是目标区域本身（装甲板贴在基地正面），不参与走廊净空判定。
+CORRIDOR_STOP_M = 1.0
 
 
 def configureStereo(stereo):
@@ -90,7 +92,7 @@ def checkCorridor(route, terrain):
             # 转向区域 XY 各留 0.14 m，撞击走廊横向留 0.20 m，垂直留 0.13 m。
             turn = ((umax >= -.14) & (umin <= .14) & (vmax >= -.14) & (vmin <= .14)
                     & (hmax >= start[2]-.13) & (hmin <= start[2]+.13))
-            lo = np.clip(umin, 0., span)
+            lo = np.clip(umin, 0., span-CORRIDOR_STOP_M)
             hi = np.clip(umax, 0., span)
             zLo = start[2]+(end[2]-start[2])*(lo/span)
             zHi = start[2]+(end[2]-start[2])*(hi/span)
