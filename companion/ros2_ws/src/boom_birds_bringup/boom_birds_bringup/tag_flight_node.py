@@ -226,8 +226,11 @@ class TagFlightNode(LifecycleNode):
                 raise ValueError("front_observation_wire")
             if any(not isinstance(p, list) or len(p) != 3
                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in p)
-                   or not .2 <= p[2] <= DEFAULTS.depth_max_range_m for p in points):
+                   for p in points):
                 raise ValueError("front_observation_point")
+            depth = self.fsm.obstacleConfig
+            if any(not depth.min_depth_m <= z <= depth.max_depth_m for _, _, z in points):
+                raise ValueError("front_observation_depth")
             if (stampNs <= self.lastFrontNs or stampNs > self.get_clock().now().nanoseconds
                     or not self._acceptLandingSample(stampNs*1e-9)):
                 self.frontObservation = None
