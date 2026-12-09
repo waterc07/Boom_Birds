@@ -113,7 +113,6 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 | 原始采集与回放 | WSL `Boom_Birds-local/bb_data/`、Windows `data/`，按采集批次查找 |
 | 手册、规则原件与采购资料 | Windows `references/`，作为来源而非实时状态 |
 | 正式报告与导出产物 | Windows `reports/`、`artifacts/`，注明日期、代码版本及输入来源 |
-| 历史试验归档 | Windows `F:\小飞机记录归档`，含 340 g Gazebo 和 10 月 21 日树莓派共载批次 |
 | 凭据与备份 | 私有目录，不进入 Git；备份独立于日常资料管理 |
 
 本机目录入口：
@@ -127,7 +126,7 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 | /home/waterc/workspace/Boom_Birds-local/boombirds-hardware/ | VIO 配置候选与 current-vio 选择；不是 Pi 部署状态 |
 | Windows reports/README.md、artifacts/README.md | 日期化报告与导出产物索引；不维护当前工程状态 |
 
-本机浏览入口为 `/home/waterc/workspace/Boom_Birds-local/`，PX4 和 MAVLink 独立源码在 `/home/waterc/workspace/`。开发和构建使用表中的新路径。历史记录保留采集时的原路径。F 盘归档按批次保存 README 和校验清单。Windows 打印文件在 artifacts/。本机清单与外部证据不随 Git 分发。
+本机浏览入口为 `/home/waterc/workspace/Boom_Birds-local/`，PX4 和 MAVLink 独立源码在 `/home/waterc/workspace/`。开发和构建使用表中的新路径。历史记录保留采集时的原路径。Windows 打印文件在 artifacts/。本机清单与外部证据不随 Git 分发。
 
 资料流向：Windows 原件 → WSL 开发/分析 → 保存证据或交付物 → 更新 STATUS 或模块说明。少量读取可直接访问 `/mnt/d/...`；大量反复处理可按需复制到 WSL 仓库外的临时工作区，记录来源，缓存不作为唯一原件。
 
