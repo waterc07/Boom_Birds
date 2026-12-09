@@ -50,7 +50,7 @@ class Config:
     reduced_decode: bool = True  # 半分辨率 JPEG 解码；关闭即完整解码后再缩小
 
     calibration: Path = ROOT / "calibration/upright_20261022/candidate.npz"
-    output_dir: Path = Path.home() / "boombirds-data/stereo_depth/depth_outputs"
+    output_dir: Path = Path.home() / "workspace/Boom_Birds-local/boombirds-data/stereo_depth/depth_outputs"
 
     # 量程：两者联动，最终档数见 selectNumDisparities()。
     num_disparities: int = 96  # 视差搜索档数，0：按 required_min_depth_m 选择最小的 16 倍数

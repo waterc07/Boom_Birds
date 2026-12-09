@@ -13,7 +13,7 @@ set -eo pipefail
 BB_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$BB_PROJECT_ROOT"
 source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-${HOME}/bb_build/main/install}/setup.bash"
+source "${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}/setup.bash"
 waitS="${BB_SITL_WAIT_S:-$(python3 -m boom_birds_sim.sih_params --get takeoff_timeout_s)}"
 if ! python3 -m boom_birds_bringup.lifecycle_cli status --wait-state EXECUTING --timeout "$waitS"; then
   echo "拒绝启动目标规划：编排器未在 ${waitS}s 内进入 EXECUTING（OFFBOARD 未确认或已闭锁）。" >&2

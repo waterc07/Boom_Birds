@@ -9,9 +9,9 @@
 # 独立运行安装树：不构建 sim/nav 或测试目标，不复用开发安装前缀。
 set -euo pipefail
 wsRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export BUILD_BASE="${BUILD_BASE:-${HOME}/bb_build/runtime/build}"
-export INSTALL_BASE="${INSTALL_BASE:-${HOME}/bb_build/runtime/install}"
-export LOG_BASE="${LOG_BASE:-${HOME}/bb_build/runtime/log}"
+export BUILD_BASE="${BUILD_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/runtime/build}"
+export INSTALL_BASE="${INSTALL_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/runtime/install}"
+export LOG_BASE="${LOG_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/runtime/log}"
 if [[ $# -ne 0 ]]; then
   echo "用法：BUILD_BASE=... INSTALL_BASE=... LOG_BASE=... bash tools/build_runtime.sh" >&2
   exit 2

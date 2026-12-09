@@ -27,7 +27,7 @@ python3 -m tools.vio_calibration.vio_calibration_cli doctor
 在 WSL 主工程根准备新会话；不覆盖已有目录。会话可整体复制到 Pi：
 
 ```bash
-export BB_SESSION=/home/waterc/bb_data/vio-calibration/session-01
+export BB_SESSION=/home/waterc/workspace/Boom_Birds-local/bb_data/vio-calibration/session-01
 python3 -m tools.vio_calibration.vio_calibration_cli prepare \
   --out "$BB_SESSION" \
   --calibration companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/candidate.npz \

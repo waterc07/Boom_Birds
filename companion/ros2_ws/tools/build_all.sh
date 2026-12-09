@@ -26,10 +26,10 @@
 set -euo pipefail
 
 wsRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_BASE="${BUILD_BASE:-${HOME}/bb_build/main/build}"
-INSTALL_BASE="${INSTALL_BASE:-${HOME}/bb_build/main/install}"
-LOG_BASE="${LOG_BASE:-${HOME}/bb_build/main/log}"
-lock="${BUILD_LOCK:-${HOME}/bb_build/build.lock}"
+BUILD_BASE="${BUILD_BASE:-${wsRoot%/companion/ros2_ws}/.build/ros2/build}"
+INSTALL_BASE="${INSTALL_BASE:-${wsRoot%/companion/ros2_ws}/.build/ros2/install}"
+LOG_BASE="${LOG_BASE:-${wsRoot%/companion/ros2_ws}/.build/ros2/log}"
+lock="${BUILD_LOCK:-${HOME}/workspace/Boom_Birds-local/bb_build/build.lock}"
 lockWait="${BUILD_LOCK_WAIT:-1800}"
 
 mkdir -p "$(dirname "${lock}")"

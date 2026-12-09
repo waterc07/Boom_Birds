@@ -9,12 +9,12 @@
 
 协议语义（依据本机 PX4 源码核验，只读）
 --------------------------------------
-`/home/waterc/PX4-Autopilot/src/modules/mavlink/mavlink_timesync.cpp`
+`/home/waterc/workspace/PX4-Autopilot/src/modules/mavlink/mavlink_timesync.cpp`
 - PX4 收到 `TIMESYNC(tc1=0, ts1=X)`（远端发起）时回发
   `TIMESYNC(tc1=now_boot_ns, ts1=X)`，其中 `now = hrt_absolute_time()`。
 - `TIMESYNC(ts1=0, tc1=now_boot_ns)` 是 PX4 主动发起的请求（`streams/TIMESYNC.hpp`），
   **不能**当作往返样本使用。
-- `/home/waterc/PX4-Autopilot/src/modules/mavlink/streams/HIGHRES_IMU.hpp` 里
+- `/home/waterc/workspace/PX4-Autopilot/src/modules/mavlink/streams/HIGHRES_IMU.hpp` 里
   `msg.time_usec = imu.timestamp_sample`，即 **PX4 启动时钟微秒**。
   两者同域，所以只需一个偏移即可把 IMU 采样时刻落到 Companion 单调时钟。
 

@@ -18,8 +18,8 @@ set -eo pipefail
 BB_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$BB_PROJECT_ROOT"
 source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-${HOME}/bb_build/main/install}/setup.bash"
-PX4_BUILD="${PX4_BUILD:-${PX4_SOURCE:-${HOME}/PX4-Autopilot}/build/px4_sitl_default}"
+source "${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}/setup.bash"
+PX4_BUILD="${PX4_BUILD:-${PX4_SOURCE:-${HOME}/workspace/PX4-Autopilot}/build/px4_sitl_default}"
 px4Root="${PX4_BUILD}/rootfs/0"
 px4Bin="${PX4_BUILD}/bin"
 cd "$px4Root"

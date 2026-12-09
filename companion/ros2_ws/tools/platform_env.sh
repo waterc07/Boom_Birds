@@ -8,12 +8,12 @@
 
 BB_PLATFORM_WS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${BB_PLATFORM_WS}/tools/activate_python_env.sh"
-BB_PLATFORM_PREFIX="${BB_PLATFORM_PREFIX:-${HOME}/bb_build/ego-single/install}"
+BB_PLATFORM_PREFIX="${BB_PLATFORM_PREFIX:-${BB_PLATFORM_WS%/companion/ros2_ws}/.build/ros2/install}"
 if [[ -f "${BB_PLATFORM_PREFIX}/setup.bash" ]]; then
   source "${BB_PLATFORM_PREFIX}/setup.bash"
 fi
-BB_PLATFORM_OV_PREFIX="${OV_INSTALL:-${HOME}/bb_build/ov/install}"
-if [[ -f "${BB_PLATFORM_OV_PREFIX}/local_setup.bash" ]]; then
+BB_PLATFORM_OV_PREFIX="${OV_INSTALL:-${BB_PLATFORM_WS%/companion/ros2_ws}/.build/ros2/install}"
+if [[ "${BB_PLATFORM_OV_PREFIX}" != "${BB_PLATFORM_PREFIX}" && -f "${BB_PLATFORM_OV_PREFIX}/local_setup.bash" ]]; then
   source "${BB_PLATFORM_OV_PREFIX}/local_setup.bash"
 fi
 BB_PLATFORM_SOURCE="${BB_PLATFORM_WS}/src"

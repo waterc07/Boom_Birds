@@ -23,8 +23,8 @@ for originVar in BB_SITL_WORLD_ORIGIN_X BB_SITL_WORLD_ORIGIN_Y BB_SITL_WORLD_ORI
   fi
 done
 source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-${HOME}/bb_build/main/install}/setup.bash"
-PX4_BUILD="${PX4_BUILD:-${PX4_SOURCE:-${HOME}/PX4-Autopilot}/build/px4_sitl_default}"
+source "${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}/setup.bash"
+PX4_BUILD="${PX4_BUILD:-${PX4_SOURCE:-${HOME}/workspace/PX4-Autopilot}/build/px4_sitl_default}"
 px4Root="${PX4_BUILD}/rootfs/0"
 px4Command="${PX4_BUILD}/bin/px4-commander"
 px4Listener="${PX4_BUILD}/bin/px4-listener"

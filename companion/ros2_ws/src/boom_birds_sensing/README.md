@@ -35,7 +35,7 @@ pose_adapter 的 `odom_body` 使用 ROS Odometry 约定：pose 在世界系，�
 
 ~~~bash
 # WSL：配置选择入口
-source /home/waterc/boombirds-hardware/current-vio/calibration.env
+source /home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio/calibration.env
 
 # Pi：先加载对应 release 的 ROS/安装环境，再加载选择
 # source /home/gmaster/boombirds/current/activate.sh
@@ -163,7 +163,7 @@ stereo_source 或 shared_stereo_depth 统一持有相机；其他节点只订阅
 
 ~~~bash
 source companion/ros2_ws/tools/activate_python_env.sh
-source /home/waterc/bb_build/main/install/setup.bash
+source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
 ros2 launch boom_birds_bringup stereo_camera.launch.py mode:=replay
 ~~~
 

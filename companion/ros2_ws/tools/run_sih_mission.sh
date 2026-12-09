@@ -19,7 +19,7 @@
 #   4) 结束条件：COMPLETE / FAULT_LATCHED / 超时；超时则请求 LAND；
 #   5) 无论如何都核对最终 Disarmed，并 kill 全部进程。
 #
-# 证据目录：$BB_SIH_EVID（默认 architecture/evidence/deepseek-01/sih/<scenario>）
+# 证据目录：$BB_SIH_EVID（默认 bb_build/sih-evidence/missions/<scenario>）
 # 注意：**不能**用 `set -u`。ROS 2 的 setup.bash 与 nounset 不兼容（见
 # tools/activate_python_env.sh 的说明），开了 nounset 会在 source 阶段直接中止。
 set -o pipefail
@@ -27,8 +27,8 @@ set -o pipefail
 if [[ "${1:-}" == "--lock-child" && "$(cat /proc/$PPID/comm 2>/dev/null)" == "flock" ]]; then
   shift
 else
-  mkdir -p "$HOME/bb_build"
-  exec flock -n -E 4 --close "$HOME/bb_build/sih.lock" bash "${BASH_SOURCE[0]}" --lock-child "$@"
+  mkdir -p "$HOME/workspace/Boom_Birds-local/bb_build"
+  exec flock -n -E 4 --close "$HOME/workspace/Boom_Birds-local/bb_build/sih.lock" bash "${BASH_SOURCE[0]}" --lock-child "$@"
 fi
 # 自己的进程 id 用 BASHPID 在顶层取一次：`$$` 在子 shell 里仍是调用者的 pid，
 # cleanup 要按"父进程是我"精确收子 shell，用错 id 会误杀调用方。
@@ -74,12 +74,12 @@ esac
 [[ -n "$scenario" ]] || { echo "缺少 --scenario" >&2; exit 2; }
 [[ ${#goal[@]} -eq 3 ]] || { echo "缺少 --goal X Y Z" >&2; exit 2; }
 
-export BOOM_BIRDS_VENV="${BOOM_BIRDS_VENV:-/home/waterc/bb_build/architecture/venv}"
-export BUILD_BASE="${BUILD_BASE:-/home/waterc/bb_build/architecture/build}"
-export INSTALL_BASE="${INSTALL_BASE:-/home/waterc/bb_build/architecture/install}"
-export LOG_BASE="${LOG_BASE:-/home/waterc/bb_build/architecture/log}"
-export OV_INSTALL="${OV_INSTALL:-/home/waterc/bb_build/ov/install}"
-evid="${BB_SIH_EVID:-/home/waterc/bb_build/architecture/evidence/deepseek-01/sih/$scenario}"
+export BOOM_BIRDS_VENV="${BOOM_BIRDS_VENV:-/home/waterc/workspace/Boom_Birds/companion/ros2_ws/.venv}"
+export BUILD_BASE="${BUILD_BASE:-${BB_PROJECT_ROOT}/.build/ros2/build}"
+export INSTALL_BASE="${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}"
+export LOG_BASE="${LOG_BASE:-${BB_PROJECT_ROOT}/.build/ros2/log}"
+export OV_INSTALL="${OV_INSTALL:-${BB_PROJECT_ROOT}/.build/ros2/install}"
+evid="${BB_SIH_EVID:-/home/waterc/workspace/Boom_Birds-local/bb_build/sih-evidence/missions/$scenario}"
 [[ ! -e "$evid" ]] || { echo "证据目录已存在，拒绝覆盖：$evid" >&2; exit 2; }
 mkdir -p "$evid"
 echo "$scenario scene=$scene control_mode=$controlMode goal=${goal[*]} timeout=$timeout fault=${fault:-none} obl_action=$oblAction fault_at=$faultAt forest_seed=$forestSeed forest_profile=$forestProfile inject_alt_below=${injectAltBelow:-none} inject_when_ready=$injectWhenReady inject_stable_s=$injectStableS transient_relaunch_s=$transientRelaunchS planner_suspend_s=$plannerSuspendS inject_mode_detail=$INJECT_MODE_DETAIL" > "$evid/run.args"
@@ -108,13 +108,13 @@ if ss -lunp 2>/dev/null | grep -q ':14580 '; then
 fi
 stage "activate"; source companion/ros2_ws/tools/activate_python_env.sh > "$evid/env.log" 2>&1 || exit 2
 stage "source-install"; source "${INSTALL_BASE}/setup.bash" >> "$evid/env.log" 2>&1 || exit 2
-if [[ -f "${OV_INSTALL}/local_setup.bash" ]]; then source "${OV_INSTALL}/local_setup.bash" >> "$evid/env.log" 2>&1; fi
+if [[ "${OV_INSTALL}" != "${INSTALL_BASE}" && -f "${OV_INSTALL}/local_setup.bash" ]]; then source "${OV_INSTALL}/local_setup.bash" >> "$evid/env.log" 2>&1; fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-194}"
 export ROS_LOCALHOST_ONLY=1
 export MAVLINK20=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
-PX4_SOURCE="${PX4_SOURCE:-$HOME/PX4-Autopilot}"
+PX4_SOURCE="${PX4_SOURCE:-$HOME/workspace/PX4-Autopilot}"
 PX4_BUILD="${PX4_BUILD:-$PX4_SOURCE/build/px4_sitl_default}"
 px4Bin="$PX4_BUILD/bin"
 py="$BOOM_BIRDS_VENV/bin/python"

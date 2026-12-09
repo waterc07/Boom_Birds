@@ -36,7 +36,7 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--config",required=True)
     ap.add_argument("--out",required=True)
-    ap.add_argument("--px4-source",default="/home/waterc/PX4-Autopilot")
+    ap.add_argument("--px4-source",default="/home/waterc/workspace/PX4-Autopilot")
     ap.add_argument("--scenario",choices=("origin","return","tag_loss","range_jump","handoff_failure"),default="origin")
     ap.add_argument("--observation-input",choices=("image","pose"),default="image")
     ap.add_argument("--allow-simulated-arming",action="store_true")

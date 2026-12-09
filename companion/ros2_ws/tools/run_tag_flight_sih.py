@@ -163,7 +163,7 @@ def main():
     ap.add_argument("--opencv-threads",type=int,choices=range(1,5),default=1,help="TEST-ONLY: bound render/detection worker threads")
     ap.add_argument("--room-half-extent",type=float,default=3.,help="TEST-ONLY: finite room wall distance from home, m")
     ap.add_argument("--flight-budget",type=float)
-    ap.add_argument("--px4-source",default="/home/waterc/PX4-Autopilot")
+    ap.add_argument("--px4-source",default="/home/waterc/workspace/PX4-Autopilot")
     args=ap.parse_args()
     import cv2
     cv2.setNumThreads(args.opencv_threads)

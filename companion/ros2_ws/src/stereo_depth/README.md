@@ -26,7 +26,7 @@
 ```bash
 bash companion/ros2_ws/tools/build_all.sh --packages-select stereo_depth
 source companion/ros2_ws/tools/activate_python_env.sh
-source /home/waterc/bb_build/main/install/setup.bash
+source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
 python3 -c 'from stereo_depth.core import Config, StereoProcessor; print(Config.calibration)'
 ```
 
@@ -42,8 +42,8 @@ python3 -c 'from stereo_depth.core import Config, StereoProcessor; print(Config.
 其他标定通过 `Config(calibration=Path(...))` 或工具 `--calibration` 显式选择，不自动发现最新文件。
 整条 VIO/深度链使用同批内参与基线；当前选择见 [STATUS](../../../../docs/STATUS.md#当前配置与标定)。
 
-- 标定会话默认写入 `~/boombirds-data/stereo_depth/calibration/`。
-- 深度预览默认写入 `~/boombirds-data/stereo_depth/depth_outputs/`。
+- 标定会话默认写入 `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration/`。
+- 深度预览默认写入 `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/depth_outputs/`。
 - 工具通过 `--output-dir` 覆盖保存目录，不写入包源码或安装资源目录。
 - `test/fixtures/calibration/` 保存旧 NPZ，只供回归，不随运行包安装。
 

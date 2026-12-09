@@ -48,7 +48,7 @@ def runGroup(command, stream, cwd, timeout):
 ws = Path(__file__).resolve().parents[1]
 root = ws.parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument("--out", type=Path, default=Path.home() / "bb_build/checks" / datetime.datetime.now().strftime("%Y%m%d_%H%M%S") / "report.json")
+parser.add_argument("--out", type=Path, default=Path.home() / "workspace/Boom_Birds-local/bb_build/checks" / datetime.datetime.now().strftime("%Y%m%d_%H%M%S") / "report.json")
 #: CI/受限环境可以显式排除需要 EGO fork C++ 产物的组；排除项会写进报告，
 #: 既不算 PASS 也不静默消失（"跳过当通过"是本仓库明令禁止的）。
 parser.add_argument("--exclude-groups", default="",
@@ -61,7 +61,7 @@ if args.out.suffix != ".json":
 if args.out.exists() or any(args.out.parent.glob("*.log")) or any(args.out.parent.glob("*.xml")):
     parser.error("证据目录已有报告或测试日志，拒绝覆盖；请指定新的 --out 路径")
 args.out.parent.mkdir(parents=True, exist_ok=True)
-build = Path(os.environ.get("BUILD_BASE", str(Path.home() / "bb_build/main/build")))
+build = Path(os.environ.get("BUILD_BASE", str(ws.parents[1] / ".build/ros2/build")))
 # 安装前缀的前置判定由唯一入口 check_offline.sh 在 source 之前完成（D-037：退出码 2），
 # 本文件只消费已加载的前缀，不再重复同一检查。
 # 需要 JUnit 计数的组：全部是 pytest 入口。skipped 一律降级为 PARTIAL（不把跳过当通过）。

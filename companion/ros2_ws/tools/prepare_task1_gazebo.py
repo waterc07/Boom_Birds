@@ -65,7 +65,7 @@ def main():
     parser.add_argument("--assets", required=True, type=Path)
     parser.add_argument("--terrain", type=Path, help="use a pad collision crop STL for comparison")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--px4", type=Path, default=Path.home() / "PX4-Autopilot")
+    parser.add_argument("--px4", type=Path, default=Path.home() / "workspace/PX4-Autopilot")
     parser.add_argument("--ros-domain", type=int, default=58)
     parser.add_argument("--hide-camera", action="store_true")
     parser.add_argument("--task", choices=("1", "2", "3", "4"), default="1")

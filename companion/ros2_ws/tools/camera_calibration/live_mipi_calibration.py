@@ -297,7 +297,7 @@ def parse_args():
     p.add_argument('--stream-fps', type=float, default=8)
     p.add_argument('--port', type=int, default=8083)
     p.add_argument('--output-dir', '--output', dest='output',
-                   default=str(Path.home() / 'boombirds-data/stereo_depth/calibration'))
+                   default=str(Path.home() / 'workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration'))
     a = p.parse_args()
     if (a.width, a.height) != (1640, 1232) or not 1 <= a.port <= 65535 or not 1 <= a.stream_fps <= 15:
         p.error('当前 MIPI 入口限定 1640×1232；端口/预览频率不合法')

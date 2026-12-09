@@ -98,7 +98,7 @@ SIH 任务 launch 可传 platform_config_file；非空时向控制节点转发�
 
 ```bash
 source companion/ros2_ws/tools/platform_env.sh
-BB_PLATFORM_PREFIX=/home/waterc/bb_build/platform-20261007/install \
+BB_PLATFORM_PREFIX=/home/waterc/workspace/Boom_Birds-local/bb_build/platform-20261007/install \
   bash companion/ros2_ws/tools/check_platform_landing.sh /tmp/platform-offline-new
 
 python3 -m tools.sensor_replay.platform_replay \

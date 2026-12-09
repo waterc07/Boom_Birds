@@ -115,7 +115,7 @@ USB 同帧 JPEG
 
 ## 6. 保存数据及坐标含义
 
-点击 **保存 XYZ、深度与原图**，默认在 `~/boombirds-data/stereo_depth/depth_outputs/<时间>/` 生成。用 `--output-dir <目录>` 覆盖保存根目录：
+点击 **保存 XYZ、深度与原图**，默认在 `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/depth_outputs/<时间>/` 生成。用 `--output-dir <目录>` 覆盖保存根目录：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -139,7 +139,7 @@ from pathlib import Path
 import numpy as np
 
 # 改成实际保存目录。
-folder = Path.home() / "boombirds-data/stereo_depth/depth_outputs/你的保存时间目录"
+folder = Path.home() / "workspace/Boom_Birds-local/boombirds-data/stereo_depth/depth_outputs/你的保存时间目录"
 xyz = np.load(folder / "xyz_m.npy")
 u, v = 160, 120  # u 为列，v 为行，位于 320×240 深度图上。
 point = xyz[v, u]

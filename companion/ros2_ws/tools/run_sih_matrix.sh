@@ -31,8 +31,8 @@ batch="${1:?缺少 batch 名}"
 specs="${2:?缺少 spec 文件}"
 [[ -f "$specs" ]] || { echo "spec 不存在：$specs" >&2; exit 2; }
 
-export BOOM_BIRDS_VENV="${BOOM_BIRDS_VENV:-/home/waterc/bb_build/architecture/venv}"
-rootEvid="${BB_SIH_MATRIX_EVID:-/home/waterc/bb_build/architecture/evidence/deepseek-08/sih-matrix}"
+export BOOM_BIRDS_VENV="${BOOM_BIRDS_VENV:-/home/waterc/workspace/Boom_Birds/companion/ros2_ws/.venv}"
+rootEvid="${BB_SIH_MATRIX_EVID:-/home/waterc/workspace/Boom_Birds-local/bb_build/sih-evidence/matrix}"
 summary="$rootEvid/$batch.jsonl"
 [[ ! -e "$rootEvid/$batch" && ! -e "$summary" ]] || { echo "批次证据已存在，拒绝覆盖：$batch" >&2; exit 2; }
 mkdir -p "$rootEvid/$batch"
@@ -121,7 +121,7 @@ sihGuard() {
 while IFS='|' read -r scenario scene gx gy gz fault obl timeout fault_at forest_seed inject_alt when_ready stable_s transient_s mode_detail planner_suspend_s forest_profile; do
   [[ -z "${scenario// }" || "${scenario:0:1}" == "#" ]] && continue
   # 每次运行前：等构建锁（build_all.sh 自带 flock，用同一把锁），再查残留。
-  flock -w 3600 /home/waterc/bb_build/build.lock true || {
+  flock -w 3600 /home/waterc/workspace/Boom_Birds-local/bb_build/build.lock true || {
     echo "构建锁 3600s 内未取得：拒绝启动 $scenario" >&2; exit 3; }
   sihGuard "before:$scenario"
   markRunning "$scenario"

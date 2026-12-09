@@ -865,7 +865,7 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_directory", type=Path)
-    parser.add_argument("--px4", type=Path, default=Path.home()/"PX4-Autopilot/build/px4_sitl_default/bin/px4")
+    parser.add_argument("--px4", type=Path, default=Path.home()/"workspace/PX4-Autopilot/build/px4_sitl_default/bin/px4")
     parser.add_argument("--task", choices=("1", "2", "3", "4"), default="1")
     parser.add_argument("--trace", type=lambda value: Path(value).name)
     parser.add_argument("--continuous-descent", action="store_true", help="test the 0.16 m moving handoff")

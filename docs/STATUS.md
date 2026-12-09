@@ -123,7 +123,7 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 用途 | 选择入口 | 状态与限制 |
 | --- | --- | --- |
 | 独立深度预览/模块默认标定 | `stereo_depth/calibration/upright_20261022/candidate.npz`（10-17 批次转正派生） | 27 组真实棋盘，含 5 组留出；基线 67.7368 mm；默认加载与几何检查通过，独立尺测未完成 |
-| 本次 VIO 开发候选 | WSL `/home/waterc/boombirds-hardware/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 已选 `usb-stereo-vio-20261018-upright-20261022`；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；本次三个 VIO YAML 与已测试 scene-06 逐字节一致 |
+| 本次 VIO 开发候选 | WSL `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 已选 `usb-stereo-vio-20261018-upright-20261022`；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；本次三个 VIO YAML 与已测试 scene-06 逐字节一致 |
 | Pi 运行环境 | `/home/gmaster/boombirds/current/run.sh`；`activate.sh` 仅加载环境 | 10-27 正式 feature-ekf-20261027-01；533 文件冻结清单，73 模块核对及入口检查通过；已做真实输入 dry-run，任务 IDLE、零控制目标，原 scene-06 作为依赖保留 |
 
 图像、NPZ、双目 chain、T_I_C0 与时间偏移必须同方向版本，操作见[感知包](../companion/ros2_ws/src/boom_birds_sensing/README.md#已选开发配置)。开发候选保持 hardware_verified=false，T_I_B 未测；原始 session-05 的 ABORTED/REJECTED 及采用范围、随机游走工程假设见[标定记录](history/STATUS_2026-10.md#2026-10-18-采用已有数据的相机imu-标定候选)。
@@ -155,7 +155,7 @@ Pi 原生构建、完整直接回放与目标速率 ROS 已完成：早前 ARM/Q
 6. 完成实体 A4 tag36h11 ID7、70 mm 黑框捕获及任务 1 地面验收，验证真实交接回读和 Tag 触发的 VIO 释放。
 7. 卷尺就绪后完成 VIO 米制尺测，再评估任务 1 受控飞行；任务 2/3 与全导航/EGO 暂缓。
 
-当前固定产物：`/home/waterc/bb_build/input-baseline-20261028-01`。WSL 原安装缺少最后两处下视退出修复，本轮新增独立 sensing 覆盖层，79 个安装模块与当前源码一致，sensing 151 项回归通过。固定阶段 ARM 638 个源文件与源码一致；后续设备阶段已现场复核 638 个源文件、79 个安装模块和 8 个标定文件。新 230400 开发工具为独立覆盖层；正式 current 未切换。标签与归档固定本轮版本，不代表真实输入或飞行验收。
+当前固定产物：`/home/waterc/workspace/Boom_Birds-local/bb_build/input-baseline-20261028-01`。WSL 原安装缺少最后两处下视退出修复，本轮新增独立 sensing 覆盖层，79 个安装模块与当前源码一致，sensing 151 项回归通过。固定阶段 ARM 638 个源文件与源码一致；后续设备阶段已现场复核 638 个源文件、79 个安装模块和 8 个标定文件。新 230400 开发工具为独立覆盖层；正式 current 未切换。标签与归档固定本轮版本，不代表真实输入或飞行验收。
 
 
 10-28 已完成 WSL 修改及 Pi 无飞控隔离构建、相机/RAM/启停与历史回放验证；正式 current 未切换。共享路径在本次双轮相机对照中降低 CPU/RSS，但不含有效实时 VIO、地图或控制负载。历史双目＋IMU 回放产生 231 次视觉更新、末态 ready，不复现缺失原始图像的最近停更窗口。遥测约 12099 B/s 为完整载荷上界，115200/8000 预算不足；本日后续已回读并调整实际链路到 230400/16000，遥测实测与入口限制见状态表。见[Pi 验证](history/STATUS_2026-10.md#2026-10-28-pi-无飞控构建相机与回放验证)。

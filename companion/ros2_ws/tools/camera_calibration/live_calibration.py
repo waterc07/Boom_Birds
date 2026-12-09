@@ -147,7 +147,7 @@ class CalibrationApp:
     def checkpoint(self):
         """调用方持锁；只写紧凑角点，原子替换，避免半写文件。"""
         if self.session_dir is None:
-            self.session_dir = Path(getattr(self.args, 'output_dir', Path.home() / 'boombirds-data/stereo_depth/calibration')) / ('live_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
+            self.session_dir = Path(getattr(self.args, 'output_dir', Path.home() / 'workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration')) / ('live_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
             self.session_dir.mkdir(parents=True, exist_ok=False)
         temp = self.session_dir / 'observations.tmp.npz'
         np.savez_compressed(temp, corners_a=np.array([s[0] for s in self.samples]),
@@ -406,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output-dir', type=Path, default=Path.home() / 'boombirds-data/stereo_depth/calibration',
+    parser.add_argument('--output-dir', type=Path, default=Path.home() / 'workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration',
                         help='标定会话保存根目录')
     parser.add_argument('--device', default='/dev/video0')
     parser.add_argument('--port', type=int, default=8082)

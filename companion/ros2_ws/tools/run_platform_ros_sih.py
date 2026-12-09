@@ -48,7 +48,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--scenario", choices=("origin", "return", "service_late", "tag_loss", "range_jump", "old_session"), default="origin")
     ap.add_argument("--control-mode", choices=("px4_position", "companion_attitude"), default="px4_position")
-    ap.add_argument("--px4-source", default="/home/waterc/PX4-Autopilot")
+    ap.add_argument("--px4-source", default="/home/waterc/workspace/PX4-Autopilot")
     ap.add_argument("--allow-simulated-arming", action="store_true")
     args = ap.parse_args()
     if not args.allow_simulated_arming:

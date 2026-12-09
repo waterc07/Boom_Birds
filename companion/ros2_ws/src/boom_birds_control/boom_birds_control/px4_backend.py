@@ -55,7 +55,7 @@ setpoint 类型定义在 `px4_frames.py`
 真实 `Px4LocalSetpoint` 三个向量恒在，此时 mask 是唯一权威：置位的轴一律
 按 MAVLink 惯例填 0.0 并计数，置零的轴必须存在且有限，否则拒绝。
 
-本机 PX4 源码核验过的协议事实（只读 /home/waterc/PX4-Autopilot）
+本机 PX4 源码核验过的协议事实（只读 /home/waterc/workspace/PX4-Autopilot）
 --------------------------------------------------------------
 1. `SET_POSITION_TARGET_LOCAL_NED` = MAVLink msg **84**，`MAV_FRAME_LOCAL_NED` = **1**。
    线上字段顺序 time_boot_ms, x,y,z, vx,vy,vz, afx,afy,afz, yaw, yaw_rate,

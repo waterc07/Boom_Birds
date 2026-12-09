@@ -322,7 +322,7 @@ def main():
     parser.add_argument("stage", choices=["baseline", "capture"])
     parser.add_argument("--out", required=True)
     parser.add_argument("--root", default="/home/waterc/workspace/Boom_Birds")
-    parser.add_argument("--px4", default="/home/waterc/PX4-Autopilot")
+    parser.add_argument("--px4", default="/home/waterc/workspace/PX4-Autopilot")
     parser.add_argument("--duration", type=float, default=45)
     parser.add_argument("--wall-timeout", type=float, default=300, help="capture wall-clock limit in seconds")
     parser.add_argument("--motion-plugin", default="")

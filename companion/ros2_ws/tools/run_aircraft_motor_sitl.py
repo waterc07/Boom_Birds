@@ -448,7 +448,7 @@ def start(stack, args, logfile, cwd):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--px4", type=Path, default=Path("/home/waterc/PX4-Autopilot"))
+    parser.add_argument("--px4", type=Path, default=Path("/home/waterc/workspace/PX4-Autopilot"))
     parser.add_argument("--assets", type=Path, required=True, help="exported aircraft model directory")
     parser.add_argument("--out", type=Path, required=True, help="new run directory")
     parser.add_argument("--gui", action="store_true")

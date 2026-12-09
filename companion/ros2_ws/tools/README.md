@@ -30,11 +30,11 @@ export CYCLONEDDS_URI="file://$PWD/companion/ros2_ws/tools/offline_cyclonedds.xm
 也可在临时网络命名空间中复核跨进程收发：
 
 ```bash
-INSTALL_BASE=/home/waterc/bb_build/camelcase-20261023/install \
-BUILD_BASE=/home/waterc/bb_build/ego-single/build \
-EGO_INSTALL=/home/waterc/bb_build/ego-single/install \
+INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/camelcase-20261023/install \
+BUILD_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/build \
+EGO_INSTALL=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install \
   bash companion/ros2_ws/tools/run_network_isolated.sh \
-  bash companion/ros2_ws/tools/check_offline.sh --out /home/waterc/bb_build/checks/isolated/report.json
+  bash companion/ros2_ws/tools/check_offline.sh --out /home/waterc/workspace/Boom_Birds-local/bb_build/checks/isolated/report.json
 ```
 
 构建前缀改为本次实际路径；Python 与 EGO 分开构建时，`BUILD_BASE` 指向 EGO build，`EGO_INSTALL` 指向配套 EGO install，检查报告记录两个安装前缀、实际 RMW 实现、相关环境设置与外部 DDS 配置文件 SHA256。证据目录须为空。脚本需要 Linux 允许非特权 user/network namespace；不满足时直接失败，不回退到宿主网络。仅适用于全部通信进程均由该命令启动的脱机回归，不能与外部进程或真实设备通信；设备文件未隔离。该检查不能证明 Pi 传输或实机导航通过。
@@ -72,10 +72,10 @@ python3 companion/ros2_ws/tools/check_telemetry_budget.py --baud 230400 --mav-ra
 
 ```bash
 # 先激活项目 Python/ROS 环境，再构建本机架构插件。
-python3 companion/ros2_ws/tools/build_mavros_odometry.py --out "$HOME/bb_build/mavros-odometry-2.15.1"
-source "$HOME/bb_build/mavros-odometry-2.15.1/install/local_setup.bash"
+python3 companion/ros2_ws/tools/build_mavros_odometry.py --out "$HOME/workspace/Boom_Birds-local/bb_build/mavros-odometry-2.15.1"
+source "$HOME/workspace/Boom_Birds-local/bb_build/mavros-odometry-2.15.1/install/local_setup.bash"
 # 本机独占 UDP 测试；不使用实际串口或飞控。
-python3 companion/ros2_ws/tools/check_external_vision_wire.py --out "$HOME/bb_build/ev-wire-check-01"
+python3 companion/ros2_ws/tools/check_external_vision_wire.py --out "$HOME/workspace/Boom_Birds-local/bb_build/ev-wire-check-01"
 ```
 
 线端检查验证 LOCAL_FRD/BODY_FRD、机体速度符号、四元数、协方差及原采样时间；不证明 PX4 已融合或 VIO 实测误差达标。生产控制不使用 pymavlink；该工具仅将其作为回环测试对端。

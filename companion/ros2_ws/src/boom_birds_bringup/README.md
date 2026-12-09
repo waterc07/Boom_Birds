@@ -25,7 +25,7 @@ Gazebo 感知输入的独立标定档位见[感知包](../boom_birds_sensing/REA
 
 ## 接入前准备
 
-真实参数应存入独立目录，例如 `/home/waterc/boombirds-hardware/<airframe>/`，保留标定原文件与测量记录。
+真实参数应存入独立目录，例如 `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/<airframe>/`，保留标定原文件与测量记录。
 
 | 文件 / 信息 | 要求 |
 | --- | --- |
@@ -116,8 +116,8 @@ python3 companion/ros2_ws/tools/check_mono_vio.py --out /tmp/bb-mono-check-new
 cd /home/waterc/workspace/Boom_Birds
 bash companion/ros2_ws/tools/build_runtime.sh
 source companion/ros2_ws/tools/activate_python_env.sh
-source "$HOME/bb_build/runtime/install/setup.bash"
-python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/bb_build/runtime/install"
+source "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install/setup.bash"
+python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install"
 ```
 
 命令核验文件存在、内参/基线/相机—IMU外参一致和控制参数范围，输出文件 SHA256。`--live` 额外要求机体参数已确认。文件一致不证明标定准确。
@@ -169,8 +169,8 @@ ros2 service call /boom_birds/mission boom_birds_interfaces/srv/Mission '{action
 ## 本机 SIH 回归
 
 ```bash
-INSTALL_BASE=/home/waterc/bb_build/ego-single/install \
-BB_SIH_EVID=/home/waterc/bb_build/ego-single/evidence/attitude-new-run \
+INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install \
+BB_SIH_EVID=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/evidence/attitude-new-run \
 bash companion/ros2_ws/tools/run_sih_mission.sh --control-mode companion_attitude \
   --scenario attitude-new-run --scene local --goal 1.0 0 1.5 --timeout 80
 ```
@@ -259,7 +259,7 @@ AUTO 模式。自动中断还需新鲜实际/意图模式一致，以及当前 S
 
 本阶段只验收固定空场中的三个正常任务：高度 0.8 m、目标位置已知、前视全航向有静态非重复纹理、光照恒定。任务 2 在远端停稳后转向，返回坐标仍按起飞原点计算。绕障、平台速度交接、VIO 释放与特征→EKF 降落不作为本阶段完成条件，原实现及故障保护保留；不把未知深度当自由空间。速度交接仍须显式 handover=true，真实入口继续拒绝尚未核验的交接。
 
-Pi 独立构建：在仓库根运行 bash companion/ros2_ws/tools/build_tag_tasks.sh。默认输出到 ~/bb_build/tag-basic/{build,install,log}，只构建 bringup 与 OpenVINS 的依赖闭包；可用 BUILD_BASE/INSTALL_BASE/LOG_BASE 指定独立目录。此脚本不连接设备或切换 current。速度路线另按[工具说明](../../tools/README.md#外部视觉速度接口)构建并加载 bb_odometry 隔离插件，再加载该安装树，先核对真实硬件配置，再用下方 dry-run 命令。
+Pi 独立构建：在仓库根运行 bash companion/ros2_ws/tools/build_tag_tasks.sh。默认输出到 ~/workspace/Boom_Birds-local/bb_build/tag-basic/{build,install,log}，只构建 bringup 与 OpenVINS 的依赖闭包；可用 BUILD_BASE/INSTALL_BASE/LOG_BASE 指定独立目录。此脚本不连接设备或切换 current。速度路线另按[工具说明](../../tools/README.md#外部视觉速度接口)构建并加载 bb_odometry 隔离插件，再加载该安装树，先核对真实硬件配置，再用下方 dry-run 命令。
 
 | 入口 | 任务文件 | 顺序 |
 | --- | --- | --- |
@@ -450,7 +450,7 @@ MOVE 遇障先按当前速度制动，确认停稳后最多尝试一次左侧折
 ```bash
 source companion/ros2_ws/tools/platform_env.sh
 # 本次采用私有 Cyclone；路径是本机验证环境，不是运行包依赖。
-source /home/waterc/bb_build/navigation-fix-20261024/cyclone-rmw/activate.sh
+source /home/waterc/workspace/Boom_Birds-local/bb_build/navigation-fix-20261024/cyclone-rmw/activate.sh
 python3 companion/ros2_ws/tools/run_tag_flight_sih_matrix.py \
   --out /absolute/path/to/new-evidence-directory \
   --with-safety --allow-simulated-arming

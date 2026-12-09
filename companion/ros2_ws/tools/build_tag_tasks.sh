@@ -9,9 +9,9 @@
 # 三项独立 Tag 任务；不构建 EGO、地图或仿真工具。
 set -euo pipefail
 wsRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export BUILD_BASE="${BUILD_BASE:-${HOME}/bb_build/tag-basic/build}"
-export INSTALL_BASE="${INSTALL_BASE:-${HOME}/bb_build/tag-basic/install}"
-export LOG_BASE="${LOG_BASE:-${HOME}/bb_build/tag-basic/log}"
+export BUILD_BASE="${BUILD_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/tag-basic/build}"
+export INSTALL_BASE="${INSTALL_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/tag-basic/install}"
+export LOG_BASE="${LOG_BASE:-${HOME}/workspace/Boom_Birds-local/bb_build/tag-basic/log}"
 if [[ $# -ne 0 ]]; then
   echo "用法：BUILD_BASE=... INSTALL_BASE=... LOG_BASE=... bash tools/build_tag_tasks.sh" >&2
   exit 2

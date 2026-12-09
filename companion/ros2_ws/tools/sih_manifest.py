@@ -50,7 +50,7 @@ def main():
         payload["forest_geometry"] = dict(profile=args.forest_profile, **loadProfile(args.forest_profile))
     for name in ("ego-planner-swarm", "open_vins"):
         payload["repositories"][name] = gitSnapshot(ws / "src" / name)
-    px4 = Path(os.environ.get("PX4_SOURCE", str(Path.home() / "PX4-Autopilot")))
+    px4 = Path(os.environ.get("PX4_SOURCE", str(Path.home() / "workspace/PX4-Autopilot")))
     px4Build = Path(os.environ.get("PX4_BUILD", str(px4 / "build/px4_sitl_default")))
     binary = px4Build / "bin/px4"
     payload["px4"] = dict(source=str(px4), sha=git(px4, "rev-parse", "HEAD").decode().strip(),

@@ -103,30 +103,31 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 
 ## 源码与资料位置
 
-源码与当前文档在 WSL 维护；原始资料和交付文件存于 Windows。
+源码和当前工程文档在 WSL 维护。编译入口见 [ROS 2 工作区](companion/ros2_ws/README.md#脱机开发环境与构建wsl)。原始采集和交付证据按下表查找。
 
 | 内容 | 归属与维护方式 |
 | --- | --- |
 | 源码、Git、子模块、当前项目文档 | WSL 主工程；Windows 不保留另一份可编辑副本 |
 | Python/ROS 环境、构建缓存 | WSL Linux 文件系统；不跨系统复制环境或编译产物 |
 | 默认标定与必要回归样例 | 运行所需文件随 WSL 代码版本保存；测试日志与过程记录留在本机 |
-| 原始视频、照片、ULog、大型采集数据 | Windows `data/`，原件保留；WSL 按需读取 |
+| 原始采集与回放 | WSL `Boom_Birds-local/bb_data/`、Windows `data/`，按采集批次查找 |
 | 手册、规则原件与采购资料 | Windows `references/`，作为来源而非实时状态 |
 | 正式报告与导出产物 | Windows `reports/`、`artifacts/`，注明日期、代码版本及输入来源 |
-| 旧方案与过期交付物 | Windows `archive/`，不参与日常维护 |
+| 历史试验归档 | Windows `F:\小飞机记录归档`，含 340 g Gazebo 和 10 月 21 日树莓派共载批次 |
 | 凭据与备份 | 私有目录，不进入 Git；备份独立于日常资料管理 |
 
 本机目录入口：
 
 | 位置 | 内容与边界 |
 | --- | --- |
-| /home/waterc/bb_build/ | 构建前缀、环境、诊断脚本与历史验证目录；目录清单见该目录 README.md，不按日期搬动既有前缀 |
-| /home/waterc/bb_data/ | 已回收 bag、配置、分析与部署证据；保留原路径和校验信息 |
-| /home/waterc/boombirds-data/ | 独立 stereo_depth 工具的采集与输出 |
-| /home/waterc/boombirds-hardware/ | VIO 配置候选与 current-vio 选择；不是 Pi 部署状态 |
+| `.build/ros2/{build,install,log}` | 当前 ROS 2 主构建、安装和日志，Git 忽略 |
+| `~/workspace/Boom_Birds-local/bb_build/` | 独立 Gazebo 构建、SIH 新证据及历史验证批次 |
+| /home/waterc/workspace/Boom_Birds-local/bb_data/ | 已回收 bag、配置、分析与部署证据；保留原路径和校验信息 |
+| /home/waterc/workspace/Boom_Birds-local/boombirds-data/ | 独立 stereo_depth 工具的采集与输出 |
+| /home/waterc/workspace/Boom_Birds-local/boombirds-hardware/ | VIO 配置候选与 current-vio 选择；不是 Pi 部署状态 |
 | Windows reports/README.md、artifacts/README.md | 日期化报告与导出产物索引；不维护当前工程状态 |
 
-WSL 的构建前缀、虚拟环境、安装树及仍被 symlink-install 引用的源文件保持原位。可归档的本机缓存移动时保留 moves.json；Windows 历史临时脚本归入 archive/，打印文件归入 artifacts/。本机清单与外部证据不随 Git 分发。
+本机浏览入口为 `/home/waterc/workspace/Boom_Birds-local/`，PX4 和 MAVLink 独立源码在 `/home/waterc/workspace/`。开发和构建使用表中的新路径。历史记录保留采集时的原路径。F 盘归档按批次保存 README 和校验清单。Windows 打印文件在 artifacts/。本机清单与外部证据不随 Git 分发。
 
 资料流向：Windows 原件 → WSL 开发/分析 → 保存证据或交付物 → 更新 STATUS 或模块说明。少量读取可直接访问 `/mnt/d/...`；大量反复处理可按需复制到 WSL 仓库外的临时工作区，记录来源，缓存不作为唯一原件。
 
@@ -142,16 +143,15 @@ Windows 可通过 VS Code WSL 模式或 `\\wsl.localhost\Ubuntu-24.04\home\water
 | `companion/ros2_ws/src/boom_birds_nav/` | Python 模块与 launch 的兼容转发；无第二份实现 |
 | `companion/ros2_ws/src/stereo_depth/` | 双目运行库、原生计算核、默认标定与自动测试夹具 |
 | `companion/ros2_ws/tools/{camera_calibration,vio_calibration,sensor_replay,depth_preview,depth_benchmark}/` | 相机/VIO 标定、噪声、传感器回放、预览与性能工具；不随运行包安装 |
-| `/home/waterc/boombirds-data/stereo_depth/` | 标定过程记录与深度导出；默认写入 `calibration/`、`depth_outputs/`，不进入 Git |
-| `/home/waterc/boombirds-hardware/current-vio` | 已选 VIO 开发配置；用途与默认深度标定分开，见 STATUS |
+| `/home/waterc/workspace/Boom_Birds-local/boombirds-data/stereo_depth/` | 标定过程记录与深度导出；默认写入 `calibration/`、`depth_outputs/`，不进入 Git |
+| `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio` | 已选 VIO 开发配置；用途与默认深度标定分开，见 STATUS |
 | `companion/ros2_ws/src/open_vins/` | 个人 OpenVINS fork 子模块 |
 | `companion/ros2_ws/src/ego-planner-swarm/` | 单机 EGO 规划器 fork 子模块（目录名保留上游名称） |
-| `/home/waterc/bb_build/main/{build,install,log}` | WSL 构建产物；仓库外保存，不跨平台复制 |
 | `docs/`、`hardware/` | 当前文档、规则、需求、BOM 与硬件证据 |
 | `docs/tasks/`、`docs/workflows/`、`px4/manifests/` | 本机历史验证记录与迁移清单，不再纳入新提交 |
 | `tools/` | ULog 离线分析；显式传入日志文件与输出目录 |
-| `/home/waterc/PX4-Autopilot` | 独立 PX4 仓库与已有构建目录 |
-| `/home/waterc/mavlink` | 独立 MAVLink 仓库，不等同于 PX4 自带依赖 |
+| `/home/waterc/workspace/PX4-Autopilot` | 独立 PX4 仓库与已有构建目录 |
+| `/home/waterc/workspace/mavlink` | 独立 MAVLink 仓库，不等同于 PX4 自带依赖 |
 | Pi `/home/gmaster/boombirds/current` | Companion 部署入口；`current/run.sh` 为特征→EKF dry-run 入口，外部感知/MAVROS 单独提供，`activate.sh` 仅加载环境；SSH 地址与主备 Wi-Fi 见 [设备网络](docs/STATUS.md#设备网络)，版本与检查结果见 STATUS |
 | `/home/gmaster/boom_birds_ws/stereo_depth` | Pi 5 旧源码、标定与测量数据，保留原位 |
 

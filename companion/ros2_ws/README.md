@@ -39,12 +39,12 @@
 从仓库根构建独立运行前缀：
 
 ```bash
-BUILD_BASE=$HOME/bb_build/runtime/build \
-INSTALL_BASE=$HOME/bb_build/runtime/install \
-LOG_BASE=$HOME/bb_build/runtime/log \
+BUILD_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/build \
+INSTALL_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/install \
+LOG_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/log \
   bash companion/ros2_ws/tools/build_runtime.sh
-source "$HOME/bb_build/runtime/install/setup.bash"
-python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/bb_build/runtime/install"
+source "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install/setup.bash"
+python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install"
 ```
 
 该入口选择 `boom_birds_bringup`、`ego_planner`、`ov_msckf` 的依赖闭包，关闭 `BUILD_TESTING`、`BB_BUILD_OPENVINS_TOOLS`、`BB_BUILD_EGO_TOOLS`。运行前缀拒绝复用已安装 sim/nav 的目录；旧安装前缀和 Pi 的 `current` 不会自动切换。
@@ -59,12 +59,12 @@ python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/bb_bui
 
 ## 单机 EGO 安装前缀
 
-EGO 单机化改变了 `traj_utils/Bspline` 消息定义，旧构建前缀不能混用。本次安装前缀为 `/home/waterc/bb_build/ego-single/install`；运行工具前显式指定：
+EGO 单机化改变了 `traj_utils/Bspline` 消息定义，旧构建前缀不能混用。本次安装前缀为 `/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install`；运行工具前显式指定：
 
 ```bash
-export BUILD_BASE=/home/waterc/bb_build/ego-single/build
-export INSTALL_BASE=/home/waterc/bb_build/ego-single/install
-export LOG_BASE=/home/waterc/bb_build/ego-single/log
+export BUILD_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/build
+export INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install
+export LOG_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/log
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav map_generator mockamap --symlink-install --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
 source "$INSTALL_BASE/local_setup.bash"
 ```
@@ -85,7 +85,7 @@ MAVROS 与 libmavconn 必须使用配套版本；只升级 MAVROS 可能使节�
 ```bash
 # 终端 1，在项目根目录执行；安装前缀须对应本次构建。
 source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-/home/waterc/bb_build/ego-single/install}/local_setup.bash"
+source "${INSTALL_BASE:-/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install}/local_setup.bash"
 ros2 launch boom_birds_bringup mavros.launch.py
 
 # 终端 2，同样加载以上环境后执行。
@@ -152,7 +152,6 @@ Pi 参数与实测结果见 [STATUS](../../docs/STATUS.md)。无高分辨率原�
 不改动用户目录与系统 Python：
 
 ```bash
-export BOOM_BIRDS_VENV=$HOME/bb_build/architecture/venv
 bash companion/ros2_ws/tools/setup_python_env.sh --install  # 创建环境并安装声明依赖
 source companion/ros2_ws/tools/activate_python_env.sh  # ROS jazzy + venv
 python3 -c "import numpy, cv2, rclpy, cv_bridge; print('ok')"
@@ -163,12 +162,16 @@ python3 -c "import numpy, cv2, rclpy, cv_bridge; print('ok')"
 因此**不要**绕过该脚本自行并发构建。
 
 ```bash
-BUILD_BASE=/home/waterc/bb_build/main/build INSTALL_BASE=/home/waterc/bb_build/main/install LOG_BASE=/home/waterc/bb_build/main/log   bash companion/ros2_ws/tools/build_all.sh --packages-up-to boom_birds_nav
-source /home/waterc/bb_build/main/install/setup.bash
-ros2 pkg executables boom_birds_sensing
+cd ~/workspace/Boom_Birds
+bash companion/ros2_ws/tools/build_all.sh \
+  --packages-up-to stereo_depth boom_birds_bringup boom_birds_nav \
+    boom_birds_sim ov_msckf ego_planner map_generator mockamap \
+  --cmake-args -DPython3_EXECUTABLE="$PWD/companion/ros2_ws/.venv/bin/python3"
+source companion/ros2_ws/tools/activate_development_env.sh
+ros2 pkg prefix boom_birds_control
 ```
 
-构建产物默认放 `/home/waterc/bb_build/main/{build,install,log}`，在仓库外持久保存。WSL x86_64 的构建结果不推定 ARM64 / 树莓派可用。
+构建产物默认放 `/home/waterc/workspace/Boom_Birds/.build/ros2/{build,install,log}`，由 Git 忽略。首次在该前缀完整构建，后续可复用 build/ 增量编译。WSL x86_64 的构建结果不推定 ARM64 / 树莓派可用。
 
 脱机分层验证（层 2：合成双目 → 深度 → 位姿适配）：
 
@@ -289,15 +292,15 @@ git ls-remote origin refs/heads/main
 
 ## 独立审查修复的复现入口
 
-构建默认使用持久目录 ~/bb_build/main/{build,install,log}，从任意工作目录调用脚本均可。
+构建默认使用持久目录 ~/workspace/Boom_Birds/.build/ros2/{build,install,log}，从任意工作目录调用脚本均可。
 只运行 WSL 合成数据；ROS_DOMAIN_ID 隔离其他任务，不使用全局 pkill。
 
 ```bash
 cd /home/waterc/workspace/Boom_Birds
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner stereo_depth boom_birds_nav
 source companion/ros2_ws/tools/activate_python_env.sh
-source /home/waterc/bb_build/main/install/setup.bash
-ctest --test-dir /home/waterc/bb_build/main/build/ego_planner -R '^trajectory_validation$' --output-on-failure
+source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
+ctest --test-dir /home/waterc/workspace/Boom_Birds/.build/ros2/build/ego_planner -R '^trajectory_validation$' --output-on-failure
 ROS_DOMAIN_ID=173 ROS_LOCALHOST_ONLY=1 python3 -m pytest companion/ros2_ws/src/boom_birds_nav/test -q
 ROS_DOMAIN_ID=175 ROS_LOCALHOST_ONLY=1 python3 companion/ros2_ws/src/ego-planner-swarm/src/planner/plan_manage/scripts/test_executor_invalidation.py --out companion/ros2_ws/log/review_fix/executor_60s.json --rejection-duration 60
 ROS_DOMAIN_ID=174 ROS_LOCALHOST_ONLY=1 python3 companion/ros2_ws/src/ego-planner-swarm/src/planner/plan_manage/scripts/run_review_integration.py --out-dir companion/ros2_ws/log/review_fix/accepted --duration 40
@@ -313,7 +316,7 @@ MAVLink IMU 上行/时间同步的脱机测试（全部使用构造的模拟 MAV
 cd /home/waterc/workspace/Boom_Birds
 source companion/ros2_ws/tools/activate_python_env.sh
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
-source /home/waterc/bb_build/main/install/setup.bash
+source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
 ROS_DOMAIN_ID=198 ROS_LOCALHOST_ONLY=1 python3 -m pytest \
     companion/ros2_ws/src/boom_birds_nav/test -q
 # 记录数据回放自检（无记录文件时跳过；报告为 JSON）
@@ -335,7 +338,7 @@ bash companion/ros2_ws/tools/check_offline.sh
 ```
 
 入口运行可移植行为、导航、配置、包归属、双目标定、传感器工具、接口、launch 可执行文件、地图 C++ 行为及 trajectory_validation 共 14 组；不会启动 SIH 或连接设备。
-结果默认写入 `~/bb_build/checks/<时间戳>/report.json`，包含命令、Git 状态、耗时和日志路径；
+结果默认写入 `~/workspace/Boom_Birds-local/bb_build/checks/<时间戳>/report.json`，包含命令、Git 状态、耗时和日志路径；
 pytest 的跳过项记为 PARTIAL，不计全量通过。SIH 与硬件另行验收。
 `INSTALL_BASE`、`BUILD_BASE` 覆盖主安装/构建目录，`OV_INSTALL` 覆盖独立 OpenVINS 安装目录；
 验收入口加载其 `local_setup.bash`，避免找到可执行文件却缺动态库。
@@ -369,18 +372,18 @@ companion/ros2_ws/.venv/bin/python -m pip install -r companion/ros2_ws/requireme
 MAVLink 依赖来自 `requirements-mavlink.txt`；NumPy/OpenCV 使用系统包，不读取 `~/.local`。
 
 ```bash
-export BOOM_BIRDS_VENV=$HOME/bb_build/architecture/venv
-export BUILD_BASE=$HOME/bb_build/architecture/build
-export INSTALL_BASE=$HOME/bb_build/architecture/install
-export LOG_BASE=$HOME/bb_build/architecture/log
+export BOOM_BIRDS_VENV=$HOME/workspace/Boom_Birds-local/bb_build/offline-validation/venv
+export BUILD_BASE=$HOME/workspace/Boom_Birds-local/bb_build/offline-validation/build
+export INSTALL_BASE=$HOME/workspace/Boom_Birds-local/bb_build/offline-validation/install
+export LOG_BASE=$HOME/workspace/Boom_Birds-local/bb_build/offline-validation/log
 bash companion/ros2_ws/tools/setup_python_env.sh --install
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav map_generator mockamap --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
-bash companion/ros2_ws/tools/check_offline.sh --out "$HOME/bb_build/architecture/evidence/current/report.json"
+bash companion/ros2_ws/tools/check_offline.sh --out "$HOME/workspace/Boom_Birds-local/bb_build/offline-validation/evidence/current/report.json"
 ```
 
 验收报告记录母仓库/子模块 SHA、工作区文件散列、依赖版本、配置、命令、跳过项及退出状态；
 每个测试组有 600 s 超时，结束后清理该组进程。缺少测试二进制或 OpenVINS 安装不能计为全量 PASS。
-OpenVINS 订阅测试使用 `OV_INSTALL`（默认 `$HOME/bb_build/ov/install`），上面的构建命令不重新构建它。
+OpenVINS 订阅测试使用 `OV_INSTALL`（默认主工程 `.build/ros2/install`），上面的构建命令不重新构建它。
 这是当前 WSL 内的新 venv/构建目录验收，不是新操作系统镜像复现。CI 构建项目 Python 包和接口，执行同一入口的 10 组；显式排除依赖 EGO/OpenVINS 的 navigation、map_behavior、trajectory_validation，并记录在报告。
 
 ## Companion 姿态控制实机入口

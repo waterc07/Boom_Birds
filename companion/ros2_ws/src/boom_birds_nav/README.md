@@ -40,7 +40,7 @@
 ~~~bash
 source companion/ros2_ws/tools/activate_development_env.sh
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to boom_birds_nav
-source /home/waterc/bb_build/main/install/setup.bash
+source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
 ros2 launch boom_birds_nav synthetic_layer2.launch.py
 ~~~
 

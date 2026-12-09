@@ -22,9 +22,9 @@ if [[ -n "${busy}" && "${BB_ALLOW_BUSY_CHECK:-0}" != "1" ]]; then
   exit 3
 fi
 
-installPrefix="${INSTALL_BASE:-${HOME}/bb_build/main/install}"
-# 安装前缀必须真的是本次构建的那个：默认值 ~/bb_build/main 与开发机常用的
-# 覆盖前缀（architecture 等）不是同一个目录，忘了覆盖就会去陈旧安装树里跑检查，
+installPrefix="${INSTALL_BASE:-${wsRoot%/companion/ros2_ws}/.build/ros2/install}"
+# 安装前缀必须真的是本次构建的那个：默认值为仓库根目录的 .build/ros2，与手动指定的
+# 独立前缀路径不同，忘了覆盖就会去陈旧安装树里跑检查，
 # 表现成一整片 "Package not found" 假失败（实测）。这里直接停下并说清怎么修，
 # 而不是 source 一个不存在的文件后继续跑。
 if [[ ! -f "${installPrefix}/setup.bash" ]]; then
@@ -33,8 +33,8 @@ if [[ ! -f "${installPrefix}/setup.bash" ]]; then
   exit 2
 fi
 source "${installPrefix}/setup.bash"
-export OV_INSTALL="${OV_INSTALL:-${HOME}/bb_build/ov/install}"
-if [[ -f "${OV_INSTALL}/local_setup.bash" ]]; then
+export OV_INSTALL="${OV_INSTALL:-${wsRoot%/companion/ros2_ws}/.build/ros2/install}"
+if [[ "${OV_INSTALL}" != "${installPrefix}" && -f "${OV_INSTALL}/local_setup.bash" ]]; then
   source "${OV_INSTALL}/local_setup.bash"
 fi
 # 分开的 Python/EGO 构建前缀须显式加载配套 EGO 库，不能落回旧 underlay。

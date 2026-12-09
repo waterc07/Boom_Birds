@@ -53,7 +53,7 @@ def _ovInstallRoots():
     envRoot = (os.environ.get("OV_INSTALL") or "").strip()
     if envRoot:
         roots.append(pathlib.Path(envRoot))
-    roots.append(pathlib.Path.home() / "bb_build/ov/install")
+    roots.append(NAV.parents[3] / ".build/ros2/install")
     return roots
 
 

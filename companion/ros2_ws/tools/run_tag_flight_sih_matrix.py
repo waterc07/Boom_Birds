@@ -38,7 +38,7 @@ SAFETY_CASES = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--px4-source", default="/home/waterc/PX4-Autopilot")
+    parser.add_argument("--px4-source", default="/home/waterc/workspace/PX4-Autopilot")
     parser.add_argument("--feedback-source",choices=("uorb","mavlink"),default="uorb")
     parser.add_argument("--with-safety", action="store_true")
     parser.add_argument("--basic", action="store_true",

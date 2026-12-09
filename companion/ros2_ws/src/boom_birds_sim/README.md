@@ -166,11 +166,11 @@ A4 的最小启动／时钟／未解锁接口检查可在 A0 后单独准备；�
 
 新录包格式把传感器留在 `inputs/`、真值放在 `truth/`；不发布真值 ROS 话题。replay 的输入白名单不变，evaluate 同时支持旧混合 bag 和新分离格式。现有单目／FLU 诊断档保留，新 session 显式生成双目／FLU 模拟标定；此输入不是正式 FRD 飞控链。
 
-当前隔离构建批次为 `/home/waterc/bb_build/gab-map-validation-20261029/implementation-01/`，包含源快照、构建脚本与散列。构建和实测状态以 STATUS 为准。隔离运行需关闭源码覆盖，且指定运行根检查导入与 OpenVINS 来源：
+当前隔离构建批次为 `/home/waterc/workspace/Boom_Birds-local/bb_build/gab-map-validation-20261029/implementation-01/`，包含源快照、构建脚本与散列。构建和实测状态以 STATUS 为准。隔离运行需关闭源码覆盖，且指定运行根检查导入与 OpenVINS 来源：
 
 ```bash
 # 在主工程根执行；要求该批次 install 已构建并通过来源核对。
-export BB_GAZEBO_BUILD_ROOT=/home/waterc/bb_build/gab-map-validation-20261029/implementation-01
+export BB_GAZEBO_BUILD_ROOT=/home/waterc/workspace/Boom_Birds-local/bb_build/gab-map-validation-20261029/implementation-01
 export BB_NAV_INSTALL=$BB_GAZEBO_BUILD_ROOT/install
 export BB_OV_INSTALL=$BB_GAZEBO_BUILD_ROOT/install
 export BB_GAZEBO_SOURCE_OVERLAY=0
@@ -215,7 +215,7 @@ python3 -m boom_birds_sim.gazebo_session \
 ```bash
 python3 -m boom_birds_sim.gazebo_texture \
   --source "$BB_GAZEBO_BUILD_ROOT/install/boom_birds_sim/share/boom_birds_sim/assets/rmuc2027/models/rmuc2027_terrain" \
-  --out /home/waterc/bb_build/gab-map-validation-20261029/texture-NEW/rmuc2027_terrain
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gab-map-validation-20261029/texture-NEW/rmuc2027_terrain
 ```
 
 session 显式增加 `--texture-model <生成模型目录>` 才选择派生模型。加载前核对原 SDF 散列、派生文件散列及碰撞字节；运行清单记录 appearance_profile 和独立 texture-manifest.json。派生模型含绝对资源 URI，生成后保持原路径。OBJ／PNG 写在 bb_build，不重复纳入 Git 或默认安装资产。K/D、基线、传感器位置、物理几何、质量门限及评估 ROI 不变。
@@ -231,13 +231,13 @@ cd /home/waterc/workspace/Boom_Birds
 bash companion/ros2_ws/tools/build_gazebo.sh
 ~~~
 
-默认安装在 `~/bb_build/gazebo/install`；可用 `BB_GAZEBO_BUILD_ROOT` 覆盖。构建使用 `build_all.sh` 的锁和并发限制。Gazebo 插件只有 `BB_BUILD_GAZEBO_MOTION=ON` 才编译，常规 SIH/Pi 构建保持关闭。
+默认安装在 `~/workspace/Boom_Birds-local/bb_build/gazebo-workspace/install`；可用 `BB_GAZEBO_BUILD_ROOT` 覆盖。构建使用 `build_all.sh` 的锁和并发限制。Gazebo 插件只有 `BB_BUILD_GAZEBO_MOTION=ON` 才编译，常规 SIH/Pi 构建保持关闭。
 
 ## 阶段 0：PX4 与 MAVROS
 
 ~~~bash
 bash companion/ros2_ws/tools/run_gazebo.sh baseline \
-  --out /home/waterc/bb_build/gazebo/new-baseline
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-baseline
 ~~~
 
 启动官方 X500、PX4 daemon 和 MAVROS，观察 40 s。baseline.json 检查连接、IMU、位置消息和全程未解锁；结束时关闭本轮进程组。官方模型使用模拟 GPS，此测试不属于无 GPS 导航验收。
@@ -249,7 +249,7 @@ bash companion/ros2_ws/tools/run_gazebo.sh baseline \
 ```bash
 python3 companion/ros2_ws/tools/run_aircraft_motor_sitl.py \
   --assets /mnt/d/Users/Admin/Desktop/G-Master/Boom_Birds/artifacts/outputs/aircraft-340g-gazebo-20261120 \
-  --out /home/waterc/bb_build/aircraft-340g-motor-sitl-new --gui
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/aircraft-340g-motor-sitl-new --gui
 ```
 
 入口连接本机 PX4 SITL instance 0，工作目录必须为新目录。按 Ctrl-C 停止本轮进程。SITL 输出先按 0～1000 归一化为油门，再按 YAML 插值为推力，最后换算成 Gazebo 电机插件的等效转速。满推力等效速度为 1000 rad/s，反扭矩与升降时间常数沿用 X500 初值。IMU、气压计、磁力计和 NavSat 也采用 X500 仿真定义。验证范围见 [11-20 动力记录](../../../../docs/history/STATUS_2026-11.md#2026-11-20-340-g-机体动力联调)。
@@ -339,7 +339,7 @@ git submodule update --init --recursive
 source /opt/ros/jazzy/setup.bash
 bash companion/ros2_ws/tools/setup_python_env.sh --install
 export TASK_PYTHON="$PWD/companion/ros2_ws/.venv/bin/python"
-task4Build="$HOME/bb_build/task4"
+task4Build="$HOME/workspace/Boom_Birds-local/bb_build/task4"
 export ROS_INSTALL="$task4Build/install"
 BUILD_BASE="$task4Build/build" INSTALL_BASE="$ROS_INSTALL" LOG_BASE="$task4Build/log" \
   bash companion/ros2_ws/tools/build_all.sh --packages-up-to boom_birds_bringup boom_birds_sim ov_msckf
@@ -350,7 +350,7 @@ BUILD_BASE="$task4Build/build" INSTALL_BASE="$ROS_INSTALL" LOG_BASE="$task4Build
 为检测进程准备与 ROS Jazzy 同为 Python 3.12 的独立 CPU 环境。已有能导入 Ultralytics 和 `cv_bridge` 的 3.12 环境时，直接设置 `DETECTOR_PYTHON`。
 
 ```bash
-detectorEnv="$HOME/bb_build/task4/detector-venv"
+detectorEnv="$HOME/workspace/Boom_Birds-local/bb_build/task4/detector-venv"
 python3 -m venv --system-site-packages "$detectorEnv"
 export DETECTOR_PYTHON="$detectorEnv/bin/python"
 PYTHONNOUSERSITE=1 "$DETECTOR_PYTHON" -m pip install \
@@ -382,7 +382,7 @@ PYTHONNOUSERSITE=1 BB_TIMING_PROFILE=trial "$TASK_PYTHON" companion/ros2_ws/tool
 
 ~~~bash
 bash companion/ros2_ws/tools/run_gazebo.sh capture \
-  --out /home/waterc/bb_build/gazebo/new-capture --pause-test
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-capture --pause-test
 ~~~
 
 生成有纹理的室内场景、独立模拟标定与 ros_gz_bridge 配置；默认录制 45 s 仿真时间；`--duration` 只改变录制时长，清单保存实际请求值，不改变 5～40 s 的激励窗口。默认 range_3m，可用 --scene range_5m 切换远场。运动默认 nominal；--motion-profile gentle 选择弱激励。三维刚体由物理力/力矩驱动，重力关闭；IMU 比力仍包含重力项。运动时段为 5～40 s，末尾静止。此平台不包含本项目机体/动力模型。
@@ -407,7 +407,7 @@ bash companion/ros2_ws/tools/run_gazebo.sh capture \
   --headless-rendering \
   --arena-model /home/waterc/workspace/Boom_Birds/companion/ros2_ws/src/boom_birds_sim/assets/rmuc2027/models/rmuc2027_terrain \
   --rig-pose -11 -4.5 1.5 0 0 0 --duration 45 --wall-timeout 1200 \
-  --out /home/waterc/bb_build/gab-map-validation-20261029/capture-NEW
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gab-map-validation-20261029/capture-NEW
 ```
 
 `--arena-model` 指向包含 `model.sdf` 的模型目录，替换合成房间、地板和障碍；不叠加无限地平面。场地运行网格保存在 `assets/rmuc2027/models/`，Windows 原件保留；也允许显式选择其他模型目录。清单记录模型目录内全部文件的 SHA256。依赖模型通过 `GZ_SIM_RESOURCE_PATH` 解析。
@@ -419,12 +419,12 @@ bash companion/ros2_ws/tools/run_gazebo.sh capture \
 
 ~~~bash
 bash companion/ros2_ws/tools/run_gazebo.sh replay \
-  --input /home/waterc/bb_build/gazebo/new-capture \
-  --out /home/waterc/bb_build/gazebo/new-replay
+  --input /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-capture \
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-replay
 
 bash companion/ros2_ws/tools/run_gazebo.sh evaluate \
-  --input /home/waterc/bb_build/gazebo/new-capture \
-  --out /home/waterc/bb_build/gazebo/new-replay
+  --input /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-capture \
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-replay
 ~~~
 
 该 Gazebo 回放入口仍使用单目 VIO 对照配置，不代表当前实机双目开发主线；实机配置见[bringup](../boom_birds_bringup/README.md#双目-vio-与启动配置)。
@@ -447,8 +447,8 @@ bash companion/ros2_ws/tools/run_gazebo.sh evaluate \
 
 ~~~bash
 bash companion/ros2_ws/tools/run_gazebo.sh replay \
-  --input /home/waterc/bb_build/gazebo/new-capture \
-  --out /home/waterc/bb_build/gazebo/new-fullres-replay \
+  --input /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-capture \
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gazebo/new-fullres-replay \
   --zupt-mode noiseless --feature-profile low-parallax --depth-profile fullres
 ~~~
 

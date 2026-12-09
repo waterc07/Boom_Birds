@@ -50,3 +50,4 @@ Thumbs.db
 
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/candidate.npz
+/.build/

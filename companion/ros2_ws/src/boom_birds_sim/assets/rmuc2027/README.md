@@ -38,7 +38,7 @@ rmuc2027/
 
 ```bash
 PYTHONNOUSERSITE=1 /usr/bin/python3 assets/rmuc2027/planning/check_candidates.py \
-  --out /home/waterc/bb_build/gab-map-validation-20261029/layout/geometry-NEW.json
+  --out /home/waterc/workspace/Boom_Birds-local/bb_build/gab-map-validation-20261029/layout/geometry-NEW.json
 ```
 
 ## 外观诊断派生
