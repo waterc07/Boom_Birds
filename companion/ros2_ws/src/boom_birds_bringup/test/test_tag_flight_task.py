@@ -765,3 +765,15 @@ def test_slow_simulation_counts_consecutive_tag_frames_by_capture_time():
     assert task.tagSamples == 4
     assert task.tagCaptured
     assert task.phase == "MOVE"
+
+
+@pytest.mark.parametrize("legacy", [
+    {"name": "front_standoff_hold"},
+    {"ram_speed_m_s": 0},
+])
+def test_reject_retired_task(tmp_path, legacy):
+    task = loadTask(TASKS / "tag_takeoff_land.yaml")
+    path = tmp_path / "legacy.yaml"
+    path.write_text(yaml.safe_dump({**task, **legacy}))
+    with pytest.raises(ValueError, match="retired_flight_task"):
+        loadTask(path)

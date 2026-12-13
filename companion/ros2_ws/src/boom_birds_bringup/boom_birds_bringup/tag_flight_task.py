@@ -40,6 +40,8 @@ def loadTask(path):
     task = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not isinstance(task, dict) or task.get("schema") != 1:
         raise ValueError("flight_task_schema")
+    if task.get("name") == "front_standoff_hold" or any(str(key).startswith("ram_") for key in task):
+        raise ValueError("retired_flight_task")
     names = ("height_m", "max_speed_m_s", "max_accel_m_s2", "max_yaw_rate_rad_s",
              "max_yaw_accel_rad_s2", "position_tolerance_m", "yaw_tolerance_rad",
              "stable_speed_m_s", "settle_s", "stage_timeout_s", "tag_timeout_s",
@@ -86,32 +88,6 @@ def loadTask(path):
                 raise ValueError("flight_task_step_value")
             if key == "forward_m" and abs(step[key]) >= task["max_radius_m"]:
                 raise ValueError("flight_task_radius")
-    if task["name"] == "front_standoff_hold":
-        from .standoff_flight import MAX_RAM_SPEED_M_S, MIN_RAM_SPEED_M_S
-        plate = task.get("plate_xy_m")
-        down = task.get("plate_down_m")
-        speed = task.get("ram_speed_m_s")
-        radius = task.get("impact_radius_m")
-        timeout = task.get("ram_timeout_s")
-        def number(value):
-            return type(value) in (int, float) and math.isfinite(value)
-        if (not isinstance(plate, list) or len(plate) != 2
-                or not all(number(value) for value in plate)
-                or not number(down) or not .2 <= down <= 3.
-                or not number(speed) or not MIN_RAM_SPEED_M_S <= speed <= MAX_RAM_SPEED_M_S
-                or speed > task["max_speed_m_s"]
-                or not number(radius) or not .05 <= radius <= .5
-                or not number(timeout) or not 1. <= timeout <= 30.):
-            raise ValueError("ram_geometry_or_limits")
-        forward, left = plate
-        turn = steps[:-1]
-        if (len(turn) > 1 or (turn and turn[0]["action"] != "turn")
-                or math.hypot(forward, left) >= task["max_radius_m"]):
-            raise ValueError("ram_route_or_radius")
-        heading = math.radians(turn[0]["yaw_deg"]) if turn else 0.
-        if abs(heading) > math.pi or abs(wrap(math.atan2(left, forward)-heading)) > math.radians(10):
-            raise ValueError("ram_heading")
-        task["steps"] = [*turn, {"action": "waypoint", "forward_m": forward, "left_m": left}, steps[-1]]
     return task
 
 
@@ -134,11 +110,7 @@ def taskFromProfile(config, profile, task, obstacleConfig, *, handover=False):
         raise ValueError("tag_task_exceeds_controller_limits")
     if obstacleConfig.braking_accel_m_s2 > limits.max_acceleration:
         raise ValueError("obstacle_braking_exceeds_controller")
-    taskType = TagFlightTask
-    if task["name"] == "front_standoff_hold":
-        from .standoff_flight import StandoffFlightTask
-        taskType = StandoffFlightTask
-    return taskType(config, mission, task, obstacleConfig, handover=handover,
+    return TagFlightTask(config, mission, task, obstacleConfig, handover=handover,
                          velocityMode=profile.get("control_mode")=="px4_velocity")
 
 
@@ -158,20 +130,13 @@ def validateTaskConfig(config, profile, task, tagProfile, obstacleProfile, obsta
         raise ValueError("tag_test_only_requires_dry_run")
     simulatedRoute = (simulation and testOnly and airborneLanding and px4LocalFeedback
                       and task["name"] in ("tag_return_turn", "tag_arena_laps"))
-    standoff = task["name"] == "front_standoff_hold"
-    simulatedStandoff = (standoff and simulation and testOnly and airborneLanding and px4LocalFeedback
-                         and controlMode == "px4_velocity" and flightTrial and not handover)
     if px4LocalFeedback and (not flightTrial or handover
-                             or (task["name"] != "tag_takeoff_land" and not (simulatedRoute or simulatedStandoff))):
+                             or (task["name"] != "tag_takeoff_land" and not simulatedRoute)):
         raise ValueError("px4_local_feedback_requires_task1_trial")
     if airborneLanding and not px4LocalFeedback:
         raise ValueError(airborneMessage)
-    if standoff and not simulatedStandoff and (
-            not dryRun or handover or airborneLanding or px4LocalFeedback
-            or controlMode != "px4_velocity" or task["steps"][0]["action"] == "turn"):
-        raise ValueError("standoff_requires_dry_run_velocity_and_forward_depth")
-    if not (simulatedRoute or simulatedStandoff):
-        if not standoff and any(step["action"] == "waypoint" for step in task["steps"]):
+    if not simulatedRoute:
+        if any(step["action"] == "waypoint" for step in task["steps"]):
             raise ValueError("arena_waypoints_require_isolated_simulation")
         validateTrialTask([profile, tagProfile, obstacleProfile], task)
     return taskFromProfile(config, profile, task, obstacleConfig, handover=handover)

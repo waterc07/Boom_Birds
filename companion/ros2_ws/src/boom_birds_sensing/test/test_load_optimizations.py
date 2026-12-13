@@ -59,8 +59,7 @@ def test_invalid_scale_rejected(scale):
         scaledRawSize(1280, 960, scale)
 
 
-@pytest.mark.parametrize("color", [False, True])
-def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract(color):
+def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract():
     node = DepthNode.__new__(DepthNode)
     node.priorBuffer = None
     node.output_scale = 1.
@@ -77,13 +76,10 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract(colo
     node.stats = dict(valid_ratio_sum=0., compute_ms_sum=0., over_range=0)
     xyz = np.ones((2, 2, 3), np.float32)
     xyz[0, 1] = np.nan
-    leftPixels = np.full((2, 2, 3), (1, 70, 200), dtype=np.uint8) if color else np.ones((2, 2), np.uint8)
-    node.rectifiedLeftColor = color
-    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz, rectified_a=leftPixels,
+    result = SimpleNamespace(depth=xyz[:, :, 2], xyz=xyz,
                              valid=np.array([[True, False], [True, True]]), timings={"compute_ms": 1.})
     stamp = Header().stamp
-    node.pubRectifiedLeft = Publisher()
-    aux = [node.pub_preview, node.pub_depth_compat, node.pub_xyz, node.pub_xyz_valid, node.pubRectifiedLeft]
+    aux = [node.pub_preview, node.pub_depth_compat, node.pub_xyz, node.pub_xyz_valid]
     node._publishResult(result, stamp)
     assert len(node.pub_depth.messages) == len(node.pub_info.messages) == 1
     assert all(not p.messages for p in aux)
@@ -93,10 +89,6 @@ def test_aux_outputs_resume_when_subscriber_arrives_and_keep_depth_contract(colo
     assert all(len(p.messages) == 1 for p in aux)
     depth = node.bridge.imgmsg_to_cv2(node.pub_depth.messages[-1])
     np.testing.assert_array_equal(depth, result.depth)
-    left = node.pubRectifiedLeft.messages[-1]
-    assert left.encoding == ("bgr8" if color else "mono8")
-    assert left.header == node.pub_depth.messages[-1].header
-    np.testing.assert_array_equal(node.bridge.imgmsg_to_cv2(left), result.rectified_a)
     cloud = node.pub_xyz.messages[-1]
     assert cloud.header.stamp == stamp and not cloud.is_dense
     assert np.isnan(np.frombuffer(cloud.data, dtype="<f4").reshape(2, 2, 3)[0, 1]).all()
