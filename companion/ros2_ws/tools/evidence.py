@@ -16,16 +16,23 @@ def git(directory, *args):
     return subprocess.check_output(["git", *args], cwd=directory)
 
 
+def fileDigest(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def gitSnapshot(directory):
     """源码树快照：HEAD、工作树状态、二进制 diff 哈希与逐文件 SHA256。"""
     directory = Path(directory)
-    manifest = {}
-    for name in git(directory, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0"):
-        if not name:
-            continue
-        path = directory / os.fsdecode(name)
-        if path.is_file():
-            manifest[os.fsdecode(name)] = hashlib.sha256(path.read_bytes()).hexdigest()
+    names = git(directory, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    paths = (directory / os.fsdecode(name) for name in names.split(b"\0") if name)
+    manifest = {
+        str(path.relative_to(directory)): fileDigest(path)
+        for path in paths if path.is_file()
+    }
     return dict(sha=git(directory, "rev-parse", "HEAD").decode().strip(),
                 status=git(directory, "status", "--short").decode(),
                 diff_sha256=hashlib.sha256(git(directory, "diff", "--binary", "HEAD")).hexdigest(),
@@ -34,4 +41,4 @@ def gitSnapshot(directory):
 
 def fingerprintFiles(paths):
     """{str(path): sha256}；调用方保留自己的文件清单，字段名与顺序不变。"""
-    return {str(path): hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in paths}
+    return {str(path): fileDigest(path) for path in paths}

@@ -17,10 +17,11 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.evidence import gitSnapshot
+from tools.evidence import fileDigest, gitSnapshot
+from tools.offline_results import junitResult
+
 
 def runGroup(command, stream, cwd, timeout):
     process = subprocess.Popen(command, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT,
@@ -45,6 +46,25 @@ def runGroup(command, stream, cwd, timeout):
         process.wait()
 
 
+def runCheck(name, command, directory, cwd, requiresJUnit):
+    start = time.monotonic()
+    wallStart = time.time()
+    log = directory / (name + ".log")
+    try:
+        with log.open("x") as stream:
+            result = runGroup(command, stream, cwd, 600)
+        status = "PASS" if result.returncode == 0 else "FAIL"
+        detail = dict(returncode=result.returncode)
+        if requiresJUnit:
+            xml = directory / (name + ".xml")
+            status, detail = junitResult(xml, wallStart, result.returncode)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        status = "NOT RUN" if isinstance(exc, OSError) else "FAIL"
+        detail = dict(error=str(exc))
+    return dict(name=name, status=status, command=command, log=str(log),
+                seconds=round(time.monotonic() - start, 2), **detail)
+
+
 ws = Path(__file__).resolve().parents[1]
 root = ws.parents[1]
 parser = argparse.ArgumentParser()
@@ -64,29 +84,33 @@ args.out.parent.mkdir(parents=True, exist_ok=True)
 build = Path(os.environ.get("BUILD_BASE", str(ws.parents[1] / ".build/ros2/build")))
 # 安装前缀的前置判定由唯一入口 check_offline.sh 在 source 之前完成（D-037：退出码 2），
 # 本文件只消费已加载的前缀，不再重复同一检查。
-# 需要 JUnit 计数的组：全部是 pytest 入口。skipped 一律降级为 PARTIAL（不把跳过当通过）。
-JUNIT_GROUPS = ("portable_behavior", "navigation", "control_layout", "sim_layout", "sensing_layout", "bringup_layout", "nav_forwarder", "config_single_source", "stereo_calibration", "sensor_tools")
+navTests = ws / "src/boom_birds_nav/test"
+pytestGroups = {
+    "portable_behavior": [
+        ws / "tools/test/test_maintenance.py",
+        ws / "tools/test/test_gazebo_task_options.py",
+        navTests / "test_lifecycle.py",
+        navTests / "test_control_protocol.py",
+        navTests / "test_runtime_config.py",
+        navTests / "test_px4_frames.py",
+        navTests / "test_depth_contract.py",
+    ],
+    "navigation": [navTests],
+    "config_single_source": [navTests / "test_config_single_source.py"],
+    "bringup_layout": [ws / "src/boom_birds_bringup/test"],
+    "nav_forwarder": [navTests / "test_nav_is_forwarder.py"],
+    "sensing_layout": [ws / "src/boom_birds_sensing/test"],
+    "sim_layout": [ws / "src/boom_birds_sim/test"],
+    "control_layout": [ws / "src/boom_birds_control/test"],
+    "stereo_calibration": [ws / "src/stereo_depth/test", ws / "tools/camera_calibration/test"],
+    "sensor_tools": [ws / "tools/vio_calibration/test", ws / "tools/sensor_replay/test"],
+}
 checks = [
-    ("portable_behavior", [sys.executable, "-m", "pytest", "-q",
-        *[str(ws / "src/boom_birds_nav/test" / name) for name in (
-            "test_lifecycle.py", "test_control_protocol.py", "test_runtime_config.py",
-            "test_px4_frames.py", "test_depth_contract.py")],
-        "--junitxml=" + str(args.out.parent / "portable_behavior.xml")]),
-    ("navigation", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_nav/test"), "-q", "--junitxml=" + str(args.out.parent / "navigation.xml")]),
-    # 单一配置来源（A2）：runtime.yaml ↔ 代码默认值、px4_interface.yaml ↔ RuntimeConfig、
-    # contract.yaml 只留语义、launch/tools 无硬编码高度、package.xml 依赖齐全。
-    ("config_single_source", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_nav/test/test_config_single_source.py"), "-q", "--junitxml=" + str(args.out.parent / "config_single_source.xml")]),
-    # 拆包第四批：bringup 结构断言 + nav 只做兼容转发
-    ("bringup_layout", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_bringup/test"), "-q", "--junitxml=" + str(args.out.parent / "bringup_layout.xml")]),
-    ("nav_forwarder", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_nav/test/test_nav_is_forwarder.py"), "-q", "--junitxml=" + str(args.out.parent / "nav_forwarder.xml")]),
-    # 拆包第三批：sensing 包的结构断言 + 不依赖 sim
-    ("sensing_layout", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_sensing/test"), "-q", "--junitxml=" + str(args.out.parent / "sensing_layout.xml")]),
-    # 拆包第二批：sim 包的结构断言 + 生产包不得依赖 sim
-    ("sim_layout", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_sim/test"), "-q", "--junitxml=" + str(args.out.parent / "sim_layout.xml")]),
-    # 拆包第一批：新包自带的结构断言（迁移到位、兼容转发是转发、生产包不依赖 sim）
-    ("control_layout", [sys.executable, "-m", "pytest", str(ws / "src/boom_birds_control/test"), "-q", "--junitxml=" + str(args.out.parent / "control_layout.xml")]),
-    ("stereo_calibration", [sys.executable, "-m", "pytest", str(ws / "src/stereo_depth/test"), str(ws / "tools/camera_calibration/test"), "-q", "--junitxml=" + str(args.out.parent / "stereo_calibration.xml")]),
-    ("sensor_tools", [sys.executable, "-m", "pytest", str(ws / "tools/vio_calibration/test"), str(ws / "tools/sensor_replay/test"), "-q", "--junitxml=" + str(args.out.parent / "sensor_tools.xml")]),
+    (name, [sys.executable, "-m", "pytest", "-q", *map(str, paths),
+            f"--junitxml={args.out.parent / name}.xml"])
+    for name, paths in pytestGroups.items()
+]
+checks.extend([
     # 消息包必须真的装好（缺包/未装会直接失败，不做静默跳过）。
     ("interfaces_import", [sys.executable, "-c",
                            "from boom_birds_interfaces.msg import ControlCommand, ExecutionStatus, PlannerRequest, PlannerStatus; "
@@ -96,16 +120,25 @@ checks = [
     ("launch_executables", [sys.executable, str(ws / "tools/check_launch_executables.py")]),
     ("map_behavior", [str(build / "plan_env/bb_grid_map_test")]),
     ("trajectory_validation", ["ctest", "--test-dir", str(build / "ego_planner"), "-R", "^trajectory_validation$", "--no-tests=error", "--output-on-failure"]),
-]
-repositories = {"root": gitSnapshot(root)}
-for name in ("ego-planner-swarm", "open_vins"):
-    repositories[name] = gitSnapshot(ws / "src" / name)
+])
+if all(name in excluded for name, _ in checks):
+    parser.error("不能排除全部检查组")
+
+
+def repositorySnapshots():
+    snapshots = {"root": gitSnapshot(root)}
+    for name in ("ego-planner-swarm", "open_vins"):
+        snapshots[name] = gitSnapshot(ws / "src" / name)
+    return snapshots
+
+
+repositories = repositorySnapshots()
 submodules = subprocess.check_output(["git", "submodule", "status", "--recursive"], cwd=root, text=True)
 versions = {name: importlib.metadata.version(name) for name in ("numpy", "pymavlink", "pyserial", "pytest")}
 # 配置指纹必须覆盖**所有** boom_birds_* 包的 config：runtime.yaml 的所有者是
 # boom_birds_control，只扫 nav 会让报告"看起来"记录了配置，实际上唯一真值不在里面
 # （拆包第五批实测）。
-configs = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+configs = {str(p.relative_to(root)): fileDigest(p)
            for pkg in sorted((ws / "src").glob("boom_birds_*")) if pkg.is_dir()
            for p in sorted((pkg / "config").glob("*.yaml"))}
 patch = subprocess.check_output(["git", "diff", "--binary", "HEAD"], cwd=root)
@@ -126,7 +159,7 @@ for name in ("CYCLONEDDS_URI", "FASTRTPS_DEFAULT_PROFILES_FILE"):
     else:
         continue
     if path.is_file():
-        rmwProfileHashes[str(path.resolve())] = hashlib.sha256(path.read_bytes()).hexdigest()
+        rmwProfileHashes[str(path.resolve())] = fileDigest(path)
 
 report = dict(repositories=repositories, submodules=submodules, python=sys.executable, versions=versions, config_sha256=configs,
               diff_sha256=hashlib.sha256(patch).hexdigest(), timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -140,37 +173,11 @@ try:
         if name in excluded:
             print(f"{name}: EXCLUDED (--exclude-groups)", flush=True)
             continue
-        start = time.monotonic()
-        wallStart = time.time()
-        log = args.out.parent / (name + ".log")
-        try:
-            with log.open("w") as stream:
-                result = runGroup(command, stream, root, 600)
-            status = "PASS" if result.returncode == 0 else "FAIL"
-            detail = dict(returncode=result.returncode)
-            if name in JUNIT_GROUPS:
-                xml = args.out.parent / (name + ".xml")
-                if xml.is_file() and xml.stat().st_mtime >= wallStart:
-                    suites = ET.parse(xml).getroot().iter("testsuite")
-                    counts = {key: 0 for key in ("tests", "failures", "errors", "skipped")}
-                    for suite in suites:
-                        for key in counts:
-                            counts[key] += int(suite.get(key, "0"))
-                    detail.update(counts)
-                    if status == "PASS" and (counts["skipped"] or not counts["tests"]):
-                        status = "PARTIAL"
-                elif status == "PASS":
-                    status = "FAIL"
-                    detail["error"] = "未生成本次 JUnit 报告"
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            status = "NOT RUN" if isinstance(exc, OSError) else "FAIL"
-            detail = dict(error=str(exc))
-        report["checks"].append(dict(name=name, status=status, command=command, log=str(log), seconds=round(time.monotonic()-start, 2), **detail))
-        print(f"{name}: {status} ({log})", flush=True)
+        result = runCheck(name, command, args.out.parent, root, name in pytestGroups)
+        report["checks"].append(result)
+        print(f"{name}: {result['status']} ({result['log']})", flush=True)
 finally:
-    after = {"root": gitSnapshot(root)}
-    for name in ("ego-planner-swarm", "open_vins"):
-        after[name] = gitSnapshot(ws / "src" / name)
+    after = repositorySnapshots()
     report["repositories_after"] = after
     report["source_unchanged"] = repositories == after
     report["changed_files_during_checks"] = {
@@ -180,6 +187,8 @@ finally:
     }
     if not report["source_unchanged"]:
         print("source_integrity: FAIL (源码在验收期间发生变化)", flush=True)
-    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    with args.out.open("x", encoding="utf-8") as stream:
+        json.dump(report, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
     print(args.out, flush=True)
 sys.exit(0 if report["source_unchanged"] and all(c["status"] == "PASS" for c in report["checks"]) else 1)

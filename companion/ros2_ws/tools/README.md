@@ -20,6 +20,10 @@
 
 采集与硬件脚本仍需其文档列出的接线和许可条件。开发环境脚本只加载软件，不启动设备。过程数据写入仓库外目录，不放在 `src/`、`tools/` 或安装树内。
 
+[维护工具回归](test/test_maintenance.py)随 `portable_behavior` 运行。pytest 组按[进程退出码和 JUnit 计数](offline_results.py)判定。非零退出、报告缺失或过期、XML 解析失败、用例失败或报错均记 `FAIL`。无上述错误但有跳过或用例数为零的 pytest 组记 `PARTIAL`。`--exclude-groups` 至少保留一组。
+
+`check_launch_executables.py` 静态读取 `Node` 的字面量包名和入口名，核对 `setup(entry_points=...)` 中的 `console_scripts` 和 ROS 安装结果。动态生成的 `entry_points` 无法静态解析时检查失败。
+
 GitHub 脱机检查使用 Cyclone DDS，配置文件为 [offline_cyclonedds.xml](offline_cyclonedds.xml)，仅使用本机回环。WSL 复用 CI 配置时，需加载 Jazzy 的 `rmw_cyclonedds_cpp`，并从仓库根设置：
 
 ```bash
