@@ -123,7 +123,7 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 用途 | 选择入口 | 状态与限制 |
 | --- | --- | --- |
 | 独立深度预览/模块默认标定 | `stereo_depth/calibration/upright_20261022/candidate.npz`（10-17 批次转正派生） | 27 组真实棋盘，含 5 组留出；基线 67.7368 mm；默认加载与几何检查通过，独立尺测未完成 |
-| 本次 VIO 开发候选 | WSL `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 已选 `usb-stereo-vio-20261018-upright-20261022`；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；本次三个 VIO YAML 与已测试 scene-06 逐字节一致 |
+| 本次 VIO 开发候选 | WSL `/home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 已选 `usb-stereo-vio-20261018-upright-20261022`；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；本次三个 VIO YAML 与已测试 scene-06 逐字节一致 |
 | Pi 运行环境 | `/home/gmaster/boombirds/current/run.sh`；`activate.sh` 仅加载环境 | 10-27 正式 feature-ekf-20261027-01；533 文件冻结清单，73 模块核对及入口检查通过；已做真实输入 dry-run，任务 IDLE、零控制目标，原 scene-06 作为依赖保留 |
 
 图像、NPZ、双目 chain、T_I_C0 与时间偏移必须同方向版本，操作见[感知包](../companion/ros2_ws/src/boom_birds_sensing/README.md#已选开发配置)。开发候选保持 hardware_verified=false，T_I_B 未测；原始 session-05 的 ABORTED/REJECTED 及采用范围、随机游走工程假设见[标定记录](history/STATUS_2026-10.md#2026-10-18-采用已有数据的相机imu-标定候选)。

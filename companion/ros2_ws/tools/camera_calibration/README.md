@@ -13,7 +13,7 @@ WSL 只做合成输入与文件检查；真实采集在 Pi 上执行。设备地
 停止占用相机的程序后执行：
 
 ```bash
-python3 -m tools.camera_calibration.live_calibration --output-dir "$HOME/workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration"
+python3 -m tools.camera_calibration.live_calibration
 ```
 
 转发远端 `8082` 后打开网页，`Ctrl+C` 停止；关闭浏览器不停止程序。
@@ -67,7 +67,7 @@ python3 -m tools.camera_calibration.live_calibration --output-dir "$HOME/workspa
 完成后选择“校正后 + 水平线”，摆放尚未采集的新姿态，检查同一角点在两目是否位于同一水平线。
 页面会显示当前识别帧的垂直误差；这不是对原始视频做畸变前后锐度比较的视图。
 
-默认结果目录 `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration/live_<时间>/`，可用 `--output-dir` 覆盖：
+默认结果目录 `tools/camera_calibration/output/live_<时间>/`，可用 `--output-dir` 覆盖：
 
 | 文件 | 含义 |
 | --- | --- |
@@ -85,7 +85,7 @@ python3 -m tools.camera_calibration.live_calibration --output-dir "$HOME/workspa
 停止校准服务以释放相机，再在树莓派项目目录运行（替换为页面显示的实际路径）：
 
 ```bash
-PYTHONPATH="src/stereo_depth${PYTHONPATH:+:$PYTHONPATH}" python3 -m tools.depth_preview.depth_preview --calibration "$HOME/workspace/Boom_Birds-local/boombirds-data/stereo_depth/calibration/live_实际时间/candidate.npz"
+PYTHONPATH="src/stereo_depth${PYTHONPATH:+:$PYTHONPATH}" python3 -m tools.depth_preview.depth_preview --calibration "tools/camera_calibration/output/live_实际时间/candidate.npz"
 ```
 
 深度程序按标定的 `image_size` 请求相同采集模式，再缩放内参、重算校正映射，输出仍为完整 XYZ/Z `320×240`。

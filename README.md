@@ -123,7 +123,7 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 | `~/workspace/Boom_Birds-local/bb_build/` | 独立 Gazebo 构建、SIH 新证据及历史验证批次 |
 | /home/waterc/workspace/Boom_Birds-local/bb_data/ | 已回收 bag、配置、分析与部署证据；保留原路径和校验信息 |
 | /home/waterc/workspace/Boom_Birds-local/boombirds-data/ | 独立 stereo_depth 工具的采集与输出 |
-| /home/waterc/workspace/Boom_Birds-local/boombirds-hardware/ | VIO 配置候选与 current-vio 选择；不是 Pi 部署状态 |
+| [hardware/calibration/vio/](hardware/calibration/vio/README.md) | WSL 本机标定候选与 `current-vio` 选择。实际配置由 Git 忽略，Pi 部署记录见 [STATUS](docs/STATUS.md#当前配置与标定) |
 | Windows reports/README.md、artifacts/README.md | 日期化报告与导出产物索引；不维护当前工程状态 |
 
 本机浏览入口为 `/home/waterc/workspace/Boom_Birds-local/`，PX4 和 MAVLink 独立源码在 `/home/waterc/workspace/`。开发和构建使用表中的新路径。历史记录保留采集时的原路径。Windows 打印文件在 artifacts/。本机清单与外部证据不随 Git 分发。
@@ -142,8 +142,9 @@ Windows 可通过 VS Code WSL 模式或 `\\wsl.localhost\Ubuntu-24.04\home\water
 | `companion/ros2_ws/src/boom_birds_nav/` | Python 模块与 launch 的兼容转发；无第二份实现 |
 | `companion/ros2_ws/src/stereo_depth/` | 双目运行库、原生计算核、默认标定与自动测试夹具 |
 | `companion/ros2_ws/tools/{camera_calibration,vio_calibration,sensor_replay,depth_preview,depth_benchmark}/` | 相机/VIO 标定、噪声、传感器回放、预览与性能工具；不随运行包安装 |
-| `/home/waterc/workspace/Boom_Birds-local/boombirds-data/stereo_depth/` | 标定过程记录与深度导出；默认写入 `calibration/`、`depth_outputs/`，不进入 Git |
-| `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio` | 已选 VIO 开发配置；用途与默认深度标定分开，见 STATUS |
+| `companion/ros2_ws/tools/camera_calibration/output/` | 标定会话输出；由 Git 忽略 |
+| `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/` | 双目方向候选与深度导出；深度默认写入 `depth_outputs/` |
+| `/home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio` | 已选 VIO 开发配置；用途与默认深度标定分开，见 STATUS |
 | `companion/ros2_ws/src/open_vins/` | 个人 OpenVINS fork 子模块 |
 | `companion/ros2_ws/src/ego-planner-swarm/` | 单机 EGO 规划器 fork 子模块（目录名保留上游名称） |
 | `docs/`、`hardware/` | 当前文档、规则、需求、BOM 与硬件证据 |

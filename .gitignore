@@ -51,3 +51,6 @@ Thumbs.db
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/candidate.npz
 /.build/
+/companion/ros2_ws/tools/camera_calibration/output/
+/hardware/calibration/vio/current-vio/
+/hardware/calibration/vio/previous-20261018/

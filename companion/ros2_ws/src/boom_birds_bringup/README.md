@@ -25,7 +25,7 @@ Gazebo 感知输入的独立标定档位见[感知包](../boom_birds_sensing/REA
 
 ## 接入前准备
 
-真实参数应存入独立目录，例如 `/home/waterc/workspace/Boom_Birds-local/boombirds-hardware/<airframe>/`，保留标定原文件与测量记录。
+真实参数应存入独立目录，例如 `/home/waterc/workspace/Boom_Birds/hardware/calibration/vio/<airframe>/`，保留标定原文件与测量记录。
 
 | 文件 / 信息 | 要求 |
 | --- | --- |

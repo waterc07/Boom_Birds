@@ -35,7 +35,7 @@ pose_adapter 的 `odom_body` 使用 ROS Odometry 约定：pose 在世界系，�
 
 ~~~bash
 # WSL：配置选择入口
-source /home/waterc/workspace/Boom_Birds-local/boombirds-hardware/current-vio/calibration.env
+source /home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio/calibration.env
 
 # Pi：先加载对应 release 的 ROS/安装环境，再加载选择
 # source /home/gmaster/boombirds/current/activate.sh
