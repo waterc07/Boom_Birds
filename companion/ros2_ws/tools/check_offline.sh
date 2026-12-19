@@ -9,7 +9,6 @@
 # 不启动 SIH、不连接设备；构建后执行，报告留在 Git 忽略的 log 目录。
 set -eo pipefail
 wsRoot="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "${wsRoot}/tools/activate_python_env.sh"
 # 检查期间不允许有 SIH/PX4 任务在跑：同一套 ROS 话题与域上，SIH 链路的合成
 # 深度/位姿发布器会注进被测话题，产出"看起来是失败、其实是被污染"的报告
 # （实测：navigation 组收到 30 Hz 深度流，159 条输出 vs 测试自发的 5 张图，
@@ -32,9 +31,9 @@ if [[ ! -f "${installPrefix}/setup.bash" ]]; then
   echo "      请把 INSTALL_BASE 指向本次构建的 install 前缀（与 build_all.sh 用的一致）。" >&2
   exit 2
 fi
-source "${installPrefix}/setup.bash"
-export OV_INSTALL="${OV_INSTALL:-${wsRoot%/companion/ros2_ws}/.build/ros2/install}"
-if [[ "${OV_INSTALL}" != "${installPrefix}" && -f "${OV_INSTALL}/local_setup.bash" ]]; then
+source "${wsRoot}/tools/activate_development_env.sh"
+export OV_INSTALL="${OV_INSTALL:-${installPrefix}}"
+if [[ "${OV_INSTALL}" != "${installPrefix}" ]]; then
   source "${OV_INSTALL}/local_setup.bash"
 fi
 # 分开的 Python/EGO 构建前缀须显式加载配套 EGO 库，不能落回旧 underlay。
@@ -45,7 +44,12 @@ if [[ -n "${EGO_INSTALL:-}" ]]; then
   fi
   source "${EGO_INSTALL}/local_setup.bash"
 fi
+if [[ -z "${RMW_IMPLEMENTATION:-}" ]] && ros2 pkg prefix rmw_cyclonedds_cpp >/dev/null 2>&1; then
+  export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+fi
+if [[ "${RMW_IMPLEMENTATION:-}" == rmw_cyclonedds_cpp ]]; then
+  export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file://${wsRoot}/tools/offline_cyclonedds.xml}"
+fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-194}"
 export ROS_LOCALHOST_ONLY=1
-export PYTHONPATH="${wsRoot}${PYTHONPATH:+:${PYTHONPATH}}"
 exec python3 "${wsRoot}/tools/check_offline.py" "$@"

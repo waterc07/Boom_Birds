@@ -231,7 +231,7 @@ cd /home/waterc/workspace/Boom_Birds
 bash companion/ros2_ws/tools/build_gazebo.sh
 ~~~
 
-默认安装在 `~/workspace/Boom_Birds-local/bb_build/gazebo-workspace/install`；可用 `BB_GAZEBO_BUILD_ROOT` 覆盖。构建使用 `build_all.sh` 的锁和并发限制。Gazebo 插件只有 `BB_BUILD_GAZEBO_MOTION=ON` 才编译，常规 SIH/Pi 构建保持关闭。
+默认安装在 `~/workspace/Boom_Birds-local/bb_build/gazebo-workspace/install`；可用 `BB_GAZEBO_BUILD_ROOT` 覆盖。主开发安装树提供基础包，Gazebo 安装树提供仿真插件与配套包。仅在调试源码时设置 `BB_GAZEBO_SOURCE_OVERLAY=1`。构建使用 `build_all.sh` 的锁和并发限制。Gazebo 插件只有 `BB_BUILD_GAZEBO_MOTION=ON` 才编译，常规 SIH/Pi 构建保持关闭。
 
 ## 阶段 0：PX4 与 MAVROS
 

@@ -9,6 +9,5 @@
 set -eo pipefail
 BB_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$BB_PROJECT_ROOT"
-source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}/setup.bash"
+source companion/ros2_ws/tools/activate_development_env.sh
 exec rviz2 -d "$(ros2 pkg prefix --share boom_birds_sim)/config/px4_sitl_motion.rviz"

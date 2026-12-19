@@ -9,8 +9,7 @@
 set -eo pipefail
 BB_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$BB_PROJECT_ROOT"
-source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}/setup.bash"
+source companion/ros2_ws/tools/activate_development_env.sh
 python3 -m boom_birds_nav.synthetic \
   --write-calibration /tmp/boom_birds_synth/synthetic_candidate.npz
 echo "Boom_Birds TEST-ONLY 动态双目/深度/EGO/PX4 高层 setpoint 链"

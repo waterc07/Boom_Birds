@@ -45,10 +45,11 @@ def tagComputeProfile(name):
                 stereo=dict(rate_hz=10.),depth=dict(max_processing_rate_hz=8.),
                 downward=dict(publish_rate_hz=10.))
     if name == "basic":
-        profile["stereo"]["rate_hz"] = 8.
+        profile["stereo"]["rate_hz"] = 20.
         profile["depth"]["max_processing_rate_hz"] = 6.
         profile["downward"]["publish_rate_hz"] = 20.
-        profile["vio"].update(stereo_geometry_check=True, try_zupt=False,
+        profile["vio"].update(multi_threading_subs=True, graceful_shutdown=True, visual_update_timeout_s=0.5,
+                              stereo_geometry_check=True, try_zupt=False,
                               init_wait_for_motion=False, init_window_time=6.0)
     return profile
 
@@ -76,9 +77,8 @@ def taskNodes(context):
     airborneLanding = airborneLanding == "true"
     if airborneLanding and (boolean("allow_arming") or boolean("start")):
         raise ValueError("airborne_landing_requires_local_feedback_and_explicit_start")
-    if fastStart:
-        if get("tag_compute_profile")!="basic":raise ValueError("fast_start_requires_basic")
-        compute["vio"]["init_window_time"]=2.0
+    if fastStart and get("tag_compute_profile") != "basic":
+        raise ValueError("fast_start_requires_basic")
     depthRoi = LaunchConfiguration("depth_roi", default="false").perform(context).lower()
     if depthRoi not in ("true", "false"):
         raise ValueError("depth_roi must be true/false")

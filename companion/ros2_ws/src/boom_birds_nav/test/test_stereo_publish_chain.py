@@ -65,6 +65,7 @@ def _paramsFile() -> pathlib.Path:
     left_topic: "/bb_test/left"
     right_topic: "/bb_test/right"
     stitched_topic: "/bb_test/stitched"
+    publish_stitched: true
     # 左右各自与图像配对（由 left_topic/right_topic 派生）
     stats_topic: "/bb_test/source_status"
     stats_rate_hz: 10.0

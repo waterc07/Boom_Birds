@@ -100,7 +100,7 @@ python3 companion/ros2_ws/tools/prepare_mono_vio.py \
 
 点云订阅在计算开始时采样，无需求时不生成 XYZ；订阅到来后从下一次计算恢复。主深度仍为 `32FC1` 米制/NaN，左右一致性检查保留。
 
-感知参数在 `config/mono_budget.yaml`，VIO 覆盖在 `boom_birds_bringup/compute_profile.py`。上述 launch 需要配套重建的 OpenVINS；旧程序不支持 `track_frequency=0`。订阅/发布线程参数统一为 `multi_threading_subs=false`、`multi_threading_pubs=false`，默认 `graceful_shutdown` 仍强制串行退出。脱机验证可运行：
+感知参数在 `config/mono_budget.yaml`，VIO 覆盖在 `boom_birds_bringup/compute_profile.py`。上述 launch 需要配套重建的 OpenVINS；旧程序不支持 `track_frequency=0`。上述导航入口使用 `multi_threading_subs=false`、`multi_threading_pubs=false`。Tag basic 单独开启多线程订阅，退出顺序见[感知模块](../boom_birds_sensing/README.md)。脱机验证可运行：
 
 ```bash
 python3 companion/ros2_ws/tools/check_mono_vio.py --out /tmp/bb-mono-check-new
@@ -169,8 +169,6 @@ ros2 service call /boom_birds/mission boom_birds_interfaces/srv/Mission '{action
 ## 本机 SIH 回归
 
 ```bash
-INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install \
-BB_SIH_EVID=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/evidence/attitude-new-run \
 bash companion/ros2_ws/tools/run_sih_mission.sh --control-mode companion_attitude \
   --scenario attitude-new-run --scene local --goal 1.0 0 1.5 --timeout 80
 ```
@@ -281,7 +279,7 @@ Pi 独立构建：在仓库根运行 bash companion/ros2_ws/tools/build_tag_task
 | test2_return_turn.sh | 起飞、前飞 1 m、转向 180°、返回原点降落 |
 | test3_forward_land.sh | 起飞、前飞 1 m、对准远端 Tag 降落 |
 
-三个入口共用 tools/tag_flight_test.py，固定 basic、handover=false、height_m=0.8，不切换 current。配置示例为 [tag_flight_test.example.yaml](../../tools/tag_flight_test.example.yaml)；复制到仓库外，填入已有硬件配置路径。脚本不修改标定、验证标志或飞控参数。通过 BB_TAG_TEST_ENV 指定环境脚本，BB_TAG_TEST_CONFIG 或 --config 指定配置；同目录 tag_flight_test.env.sh / tag_flight_test.yaml 为默认位置。
+三个入口共用 tools/tag_flight_test.py，固定 basic、handover=false、height_m=0.8，不切换 current。配置示例为 [tag_flight_test.example.yaml](../../tools/tag_flight_test.example.yaml)；复制到仓库外，填入已有硬件配置路径。脚本不修改标定、验证标志或飞控参数。通过 BB_TAG_TEST_ENV 指定环境脚本，BB_TAG_TEST_CONFIG 或 --config 指定配置；同目录 tag_flight_test.env.sh / tag_flight_test.yaml 为默认位置。WSL 没有指定环境脚本且默认环境文件不存在时，加载主开发安装树。双目配置的 `vio_config_file` 填 `current-vio/stereo/estimator_config.yaml` 的实际路径，`calibration_file` 填同一批次的 `current-vio/stereo.npz`。
 
 ```bash
 export BB_TAG_TEST_ENV=/absolute/path/to/candidate/env.sh
@@ -358,7 +356,7 @@ START 前检查下视图像、Range、板观测各有唯一发布者，且采样
 
 Tag 自有感知默认 `shared_decode=true`，采集与深度共享进程；`shared_decode=false` 保留分进程对照。两条路径都保持原双目几何与同帧时间戳。
 
-三个独立任务的 `tag_compute_profile` 默认 `basic`：下视原始图像发布 20 Hz，Tag 检测最多 10 Hz，只处理最新待处理帧；前视 8 Hz、深度上限 6 Hz；VIO 特征预算与 balanced 相同，静止初始化参数见下文。显式选择 `configured` 时沿用所选 VIO 文件及原采集/深度参数。显式选择 `balanced` 时：前视发布 10 Hz、深度上限 8 Hz、下视发布 10 Hz；VIO 为 80 点、4 克隆、最多 20 个长期地标、每次最多 10 个 MSCKF 特征，`multi_threading_subs=false`。它不改双目几何或标定；要求 `start_sensing=true`。本轮 Pi 运动观察使用这些降载参数并保留特征诊断，复现时加 `tag_compute_profile:=balanced feature_tracking_diagnostics:=true`；这不是精度、实物 Tag 或飞行验收。
+三个独立任务的 `tag_compute_profile` 默认 `basic`：下视原始图像发布 20 Hz，Tag 检测最多 10 Hz，只处理最新待处理帧；前视 20 Hz、深度上限 6 Hz；VIO 特征预算与 balanced 相同，静止初始化参数见下文。显式选择 `configured` 时沿用所选 VIO 文件及原采集/深度参数。显式选择 `balanced` 时：前视发布 10 Hz、深度上限 8 Hz、下视发布 10 Hz；VIO 为 80 点、4 克隆、最多 20 个长期地标、每次最多 10 个 MSCKF 特征，`multi_threading_subs=false`。它不改双目几何或标定；要求 `start_sensing=true`。本轮 Pi 运动观察使用这些降载参数并保留特征诊断，复现时加 `tag_compute_profile:=balanced feature_tracking_diagnostics:=true`；这不是精度、实物 Tag 或飞行验收。
 
 准备好输入后，通过既有 Mission 服务启动；START 的 goal 被忽略，航点由任务文件生成。也可启动时显式传 start:=true，每次进程生命周期只自动请求一次。
 
@@ -402,7 +400,7 @@ ros2 service call /boom_birds/mission boom_birds_interfaces/srv/Mission "{action
 
 ### 双目静止更新与长期地标
 
-默认 basic 使用前视 8 Hz、深度上限 6 Hz、下视原图 20 Hz/检测上限 10 Hz，以及 80 点/4 克隆/10 MSCKF/20 长期地标预算，并显式设置 stereo_geometry_check=true、try_zupt=false、init_wait_for_motion=false、init_window_time=6.0；须配套重建 OpenVINS 程序及库。
+默认 basic 使用前视 20 Hz、深度上限 6 Hz、下视原图 20 Hz/检测上限 10 Hz，以及 80 点/4 克隆/10 MSCKF/20 长期地标预算，并显式设置 graceful_shutdown=true、multi_threading_subs=true、visual_update_timeout_s=0.5、stereo_geometry_check=true、try_zupt=false、init_wait_for_motion=false、init_window_time=6.0；须配套重建 OpenVINS 程序及库。
 
 `init_wait_for_motion` 是 OpenVINS 的可选 ROS/YAML 参数，默认 true，保留原初始化行为。basic 将其设为 false：先等待完整连续的 IMU 初始化窗口（沿用传播器的边界和 100 ms 缺口门限），再通过原惯性/图像静止判定初始化；关闭 ZUPT 以继续正常双目视觉更新。没有纹理或输入不连续时仍不就绪，不要求上电后人工移动。basic 等待 6 s 连续输入，避免相机预热/启动共载的时钟映射波动进入初始化；同步门限保持不变。configured/balanced 不覆盖这三个初始化参数。
 
@@ -501,7 +499,7 @@ Pi 正式入口统一为 `bash /home/gmaster/boombirds/current/run.sh --check-on
 
 ### 快速准备候选
 
-测试配置的 launch.fast_start 使用字符串 "true"，仅 basic、px4_velocity、handover=false 允许；默认 "false"。候选采用 20 Hz TIMESYNC、50 个合格同步样本、2 s 静止初始化和 3 对参考样本。启动配对容差 100 ms，参考建立后恢复运行配置的 30 ms。自身已发送 EV 且当前 PX4 速度估计有效即可采集参考，不再额外等待 1 s/0.5 s；脚本也不追加 2 s 连续就绪等待。完全缺少 VIO、速度无效、坐标/生产者/时间重置仍拒绝。
+测试配置的 launch.fast_start 使用字符串 "true"，仅 basic、px4_velocity、handover=false 允许；默认 "false"。候选采用 20 Hz TIMESYNC、50 个合格同步样本、3 对参考样本，VIO 静止初始化沿用 basic 的 6 s。启动配对容差 100 ms，参考建立后恢复运行配置的 30 ms。自身已发送 EV 且当前 PX4 速度估计有效即可采集参考，不再额外等待 1 s/0.5 s；脚本也不追加 2 s 连续就绪等待。完全缺少 VIO、速度无效、坐标/生产者/时间重置仍拒绝。
 
 仅任务 1 的 flight_trial 相机心跳允许原图年龄 1 s；Tag、特征和测距各自的观测门限不变，过期 Tag 不生成降落目标。普通配置仍用原相机心跳门限。输入就绪的首次快照写入日志目录 ready.json；只读诊断不会发送 START。
 

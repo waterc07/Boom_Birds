@@ -49,12 +49,10 @@ def _ovInstallRoots():
     注意不要用 `pathlib.Path("")` 当候选：它会退化成 `.`，让探测永远"命中"目录
     而找不到可执行文件（本文件第一版就踩了这个坑，表现为全部 skip）。
     """
-    roots = []
     envRoot = (os.environ.get("OV_INSTALL") or "").strip()
     if envRoot:
-        roots.append(pathlib.Path(envRoot))
-    roots.append(NAV.parents[3] / ".build/ros2/install")
-    return roots
+        return [pathlib.Path(envRoot)]
+    return [NAV.parents[3] / ".build/ros2/install"]
 
 
 def _ovSourceRoot() -> pathlib.Path:
@@ -101,6 +99,7 @@ def test_openvins_subscribes_to_the_published_stereo_and_imu_topics(tmp_path):
     ovf = ovLog.open("w")
     ov = subprocess.Popen(
         [str(exe), str(ovConfig), "--ros-args",
+         "-p", "multi_threading_subs:=true", "-p", "graceful_shutdown:=true",
          "-r", f"/imu0:={IMU}",
          "-r", f"/cam0/image_raw:={LEFT}",
          "-r", f"/cam1/image_raw:={RIGHT}"],
@@ -158,10 +157,12 @@ def test_openvins_subscribes_to_the_published_stereo_and_imu_topics(tmp_path):
             ov.wait(timeout=8)
         except Exception:  # noqa: BLE001
             ov.kill()
+            ov.wait()
         ovf.close()
         # 不调用 rclpy.shutdown()：一个进程里 Context 只能 init 一次，
         # 这里 shutdown 会让同进程后续的跨进程测试直接失败。
-
+    assert ov.returncode == 0
+    assert "effective multi_threading_subs=true graceful_shutdown=true" in ovLog.read_text(errors="replace")
 
 
 def test_openvins_topic_defaults_differ_from_ours_so_remap_is_required():

@@ -43,6 +43,7 @@ BUILD_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/build \
 INSTALL_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/install \
 LOG_BASE=$HOME/workspace/Boom_Birds-local/bb_build/runtime/log \
   bash companion/ros2_ws/tools/build_runtime.sh
+source companion/ros2_ws/tools/activate_python_env.sh
 source "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install/setup.bash"
 python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/workspace/Boom_Birds-local/bb_build/runtime/install"
 ```
@@ -59,15 +60,7 @@ python3 companion/ros2_ws/tools/check_runtime_install.py --install "$HOME/worksp
 
 ## 单机 EGO 安装前缀
 
-EGO 单机化改变了 `traj_utils/Bspline` 消息定义，旧构建前缀不能混用。本次安装前缀为 `/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install`；运行工具前显式指定：
-
-```bash
-export BUILD_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/build
-export INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install
-export LOG_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/log
-bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav map_generator mockamap --symlink-install --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
-source "$INSTALL_BASE/local_setup.bash"
-```
+EGO 与 OpenVINS 共用主开发安装树。单机版 `traj_utils/Bspline` 与旧消息不兼容。切换安装树时新开终端，按下方构建命令加载环境。
 
 ## PX4 通信（MAVROS）
 
@@ -84,8 +77,7 @@ MAVROS 与 libmavconn 必须使用配套版本；只升级 MAVROS 可能使节�
 
 ```bash
 # 终端 1，在项目根目录执行；安装前缀须对应本次构建。
-source companion/ros2_ws/tools/activate_python_env.sh
-source "${INSTALL_BASE:-/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install}/local_setup.bash"
+source companion/ros2_ws/tools/activate_development_env.sh
 ros2 launch boom_birds_bringup mavros.launch.py
 
 # 终端 2，同样加载以上环境后执行。
@@ -163,15 +155,12 @@ python3 -c "import numpy, cv2, rclpy, cv_bridge; print('ok')"
 
 ```bash
 cd ~/workspace/Boom_Birds
-bash companion/ros2_ws/tools/build_all.sh \
-  --packages-up-to stereo_depth boom_birds_bringup boom_birds_nav \
-    boom_birds_sim ov_msckf ego_planner map_generator mockamap \
-  --cmake-args -DPython3_EXECUTABLE="$PWD/companion/ros2_ws/.venv/bin/python3"
+bash companion/ros2_ws/tools/build_all.sh
 source companion/ros2_ws/tools/activate_development_env.sh
 ros2 pkg prefix boom_birds_control
 ```
 
-构建产物默认放 `/home/waterc/workspace/Boom_Birds/.build/ros2/{build,install,log}`，由 Git 忽略。首次在该前缀完整构建，后续可复用 build/ 增量编译。WSL x86_64 的构建结果不推定 ARM64 / 树莓派可用。
+主构建默认启用地图行为测试，CMake 使用项目 venv 的 Python。激活时检查已安装的 Tag 启动模块、VIO 参数模块和双目输入模块，版本不一致时先重建。构建产物默认放 `/home/waterc/workspace/Boom_Birds/.build/ros2/{build,install,log}`，由 Git 忽略。首次在该前缀完整构建，后续可复用 build/ 增量编译。WSL x86_64 的构建结果不推定 ARM64 / 树莓派可用。
 
 脱机分层验证（层 2：合成双目 → 深度 → 位姿适配）：
 
@@ -192,7 +181,7 @@ ros2 topic hz /boom_birds/depth/image
 WSL 与 Pi 5 分别验证，不由本机结果推定设备已安装或构建成功。WSL 非交互终端显式加载：
 
 ```bash
-source /opt/ros/jazzy/setup.bash
+source companion/ros2_ws/tools/activate_development_env.sh
 command -v ros2
 ```
 
@@ -298,8 +287,7 @@ git ls-remote origin refs/heads/main
 ```bash
 cd /home/waterc/workspace/Boom_Birds
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner stereo_depth boom_birds_nav
-source companion/ros2_ws/tools/activate_python_env.sh
-source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
+source companion/ros2_ws/tools/activate_development_env.sh
 ctest --test-dir /home/waterc/workspace/Boom_Birds/.build/ros2/build/ego_planner -R '^trajectory_validation$' --output-on-failure
 ROS_DOMAIN_ID=173 ROS_LOCALHOST_ONLY=1 python3 -m pytest companion/ros2_ws/src/boom_birds_nav/test -q
 ROS_DOMAIN_ID=175 ROS_LOCALHOST_ONLY=1 python3 companion/ros2_ws/src/ego-planner-swarm/src/planner/plan_manage/scripts/test_executor_invalidation.py --out companion/ros2_ws/log/review_fix/executor_60s.json --rejection-duration 60
@@ -316,7 +304,7 @@ MAVLink IMU 上行/时间同步的脱机测试（全部使用构造的模拟 MAV
 cd /home/waterc/workspace/Boom_Birds
 source companion/ros2_ws/tools/activate_python_env.sh
 bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
-source /home/waterc/workspace/Boom_Birds/.build/ros2/install/setup.bash
+source companion/ros2_ws/tools/activate_development_env.sh
 ROS_DOMAIN_ID=198 ROS_LOCALHOST_ONLY=1 python3 -m pytest \
     companion/ros2_ws/src/boom_birds_nav/test -q
 # 记录数据回放自检（无记录文件时跳过；报告为 JSON）
@@ -332,8 +320,12 @@ python3 -m boom_birds_nav.camera_timestamp --probe --device /dev/video0
 
 ## 架构修整后的脱机回归入口
 
+`check_offline.sh` 在 Jazzy 提供 Cyclone DDS 时默认使用本机回环，保留显式指定的 `RMW_IMPLEMENTATION` 和 `CYCLONEDDS_URI`。系统未安装 `ros-jazzy-rmw-cyclonedds-cpp` 时，本机从 `.build/cyclone/opt/ros/jazzy` 加载同版本 RMW、Cyclone DDS 和 iceoryx 库。新环境可安装系统包或将对应 Jazzy deb 用 `dpkg-deb -x` 解到 `.build/cyclone`。
+
 ```bash
-bash companion/ros2_ws/tools/build_all.sh --packages-up-to ego_planner boom_birds_nav --cmake-args -DBB_BUILD_GRIDMAP_TESTS=ON
+bash companion/ros2_ws/tools/build_all.sh
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI="file://$PWD/companion/ros2_ws/tools/offline_cyclonedds.xml"
 bash companion/ros2_ws/tools/check_offline.sh
 ```
 

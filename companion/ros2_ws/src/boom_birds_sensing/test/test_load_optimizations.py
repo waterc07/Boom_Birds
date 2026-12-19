@@ -6,6 +6,8 @@
 # ******************************************************************************
 
 import array
+import threading
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 import cv2
@@ -184,7 +186,6 @@ def test_malformed_jpeg_header_rejected(data):
 
 
 def test_depth_pacing_keeps_latest_pending_and_shutdown_interrupts_wait():
-    import threading
     import time
     node = DepthNode.__new__(DepthNode)
     node.priorBuffer = None
@@ -254,3 +255,23 @@ def test_shared_pair_matches_both_vio_images_and_stamp_after_reduced_decode(orie
     if orientation == "upright_ba_rot180":
         np.testing.assert_array_equal(a, np.rot90(right,2))
         np.testing.assert_array_equal(b, np.rot90(left,2))
+
+
+def test_replay_reader_paces_relative_stamps_and_honors_stop():
+    node = StereoSourceNode.__new__(StereoSourceNode)
+    node.mode = "replay"
+    node._queue = []
+    node._queueDepth = 2
+    node._queueLock = threading.Lock()
+    node._stop = Mock()
+    node._stop.is_set.return_value = False
+    node._stop.wait.return_value = True
+    node.counters = {"frames_captured": 0}
+    frames = [SimpleNamespace(capture_mono_s=t, capture_ros_s=t, capture_uncertainty_s=0.)
+              for t in (100., 100.05)]
+    node.frame_source = Mock()
+    node.frame_source.nextFrame.side_effect = frames
+    with patch("boom_birds_sensing.stereo_source.time.monotonic", side_effect=[900., 900.01]):
+        node._readerLoop()
+    node._stop.wait.assert_called_once_with(pytest.approx(0.04))
+    assert node._queue == frames[:1]

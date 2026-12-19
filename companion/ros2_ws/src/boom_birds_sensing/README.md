@@ -29,12 +29,14 @@ pose_adapter 的 `odom_body` 使用 ROS Odometry 约定：pose 在世界系，�
 
 原图缩放使用 `camera_geometry.py`，图像线程使用 `frame_worker.py`；合成板图渲染位于独立回放工具。
 
+ROS 双目 `mode=replay` 按 `replay_fps` 生成时间戳并控制读帧节奏，`rate_hz` 限制发布频率。独立 `ReplayFrameSource.nextFrame()` 仍按调用取帧。
+
 ## 已选开发配置
 
 当前标定选择、部署记录和未验收项只维护在 [STATUS](../../../../docs/STATUS.md#当前配置与标定)。WSL 与 Pi 的路径不同，不复制另一台机器的绝对路径。
 
 ~~~bash
-# WSL：配置选择入口
+# WSL 双目。单目对照使用同目录 calibration.mono.env
 source /home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio/calibration.env
 
 # Pi：先加载对应 release 的 ROS/安装环境，再加载选择
@@ -79,7 +81,7 @@ ROS 参数 visual_update_timeout_s 默认 0.5 s，须为正有限值。零特征
 
 诊断 ROS 参数 `camera_diagnostics` 默认 false。开启后，`status.camera_diagnostics` 增加最近完成相机帧的时间、阶段、各目当前跟踪 ID 数、跨目去重数，以及 MSCKF 候选、短轨迹/三角化/精化/卡方拒绝数、接受约束数和累计值。`msckf_state_update_applied` 单独标记实际调用 EKFUpdate；接受约束不等于应用了状态更新。`last_visual_feature_count` 仍是上次成功视觉更新的接受数，不是当前跟踪数。诊断不改变视觉就绪或输出门控；需重建 OpenVINS 并核对实际加载库。相机处理停止时最近帧诊断会冻结，接收端须检查相机帧时间与计数。
 
-ROS2 run_subscribe_msckf 默认 graceful_shutdown=true：在 IMU 回调内同步处理相机队列，不逐条 IMU 创建工作线程；关闭后台图像发布，退出时先释放发布者再关闭 ROS context。处理时延和 Pi 共载需在该模式下实测；显式关闭此模式的异步退出尚未验收。
+ROS2 run_subscribe_msckf 默认 graceful_shutdown=true：关闭后台图像发布，保留订阅线程配置。启用 `multi_threading_subs` 时，有相机帧才派发更新线程，下一次 IMU 传播前等更新结束。退出时等更新和初始化线程结束，再释放发布者并关闭 ROS context。处理时延和 Pi 共载需在该模式下实测；显式关闭此模式的异步退出尚未验收。
 
 传播与零速更新要求真实 IMU 覆盖请求区间的起止边界，区间内相邻采样间隔不得超过 100 ms；缺少边界或内部缺样时记录原因并拒绝更新，保留状态时间、协方差与克隆。高频预测同样拒绝未覆盖区间，不向最后一条采样之外外推；终点恰好等于最后一条真实采样时正常使用该采样。此处理不补齐丢失的 IMU，也不解除视觉更新和输入年龄门控。
 

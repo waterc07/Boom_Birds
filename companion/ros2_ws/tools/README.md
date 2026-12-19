@@ -34,14 +34,11 @@ export CYCLONEDDS_URI="file://$PWD/companion/ros2_ws/tools/offline_cyclonedds.xm
 也可在临时网络命名空间中复核跨进程收发：
 
 ```bash
-INSTALL_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/camelcase-20261023/install \
-BUILD_BASE=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/build \
-EGO_INSTALL=/home/waterc/workspace/Boom_Birds-local/bb_build/ego-single/install \
-  bash companion/ros2_ws/tools/run_network_isolated.sh \
+bash companion/ros2_ws/tools/run_network_isolated.sh \
   bash companion/ros2_ws/tools/check_offline.sh --out /home/waterc/workspace/Boom_Birds-local/bb_build/checks/isolated/report.json
 ```
 
-构建前缀改为本次实际路径；Python 与 EGO 分开构建时，`BUILD_BASE` 指向 EGO build，`EGO_INSTALL` 指向配套 EGO install，检查报告记录两个安装前缀、实际 RMW 实现、相关环境设置与外部 DDS 配置文件 SHA256。证据目录须为空。脚本需要 Linux 允许非特权 user/network namespace；不满足时直接失败，不回退到宿主网络。仅适用于全部通信进程均由该命令启动的脱机回归，不能与外部进程或真实设备通信；设备文件未隔离。该检查不能证明 Pi 传输或实机导航通过。
+默认使用主开发安装树。Python 与 EGO 分开构建时，`BUILD_BASE` 指向 EGO build，`EGO_INSTALL` 指向配套 EGO install，检查报告记录两个安装前缀、实际 RMW 实现、相关环境设置与外部 DDS 配置文件 SHA256。证据目录须为空。脚本需要 Linux 允许非特权 user/network namespace；不满足时直接失败，不回退到宿主网络。仅适用于全部通信进程均由该命令启动的脱机回归，不能与外部进程或真实设备通信；设备文件未隔离。该检查不能证明 Pi 传输或实机导航通过。
 
 ## SIH 启动与失败记录
 

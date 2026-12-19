@@ -103,3 +103,20 @@ def test_probe_handles_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(probe, "listenerTopic", Mock(side_effect=subprocess.TimeoutExpired("mock", 0)))
     assert probe.main() == 2
     assert not out.exists()
+
+
+@pytest.mark.parametrize("module", ["boom_birds_bringup/tag_task_launch.py",
+                                    "boom_birds_bringup/compute_profile.py",
+                                    "boom_birds_sensing/stereo_source.py"])
+def test_activation_rejects_stale_vio_before_sourcing_install(tmp_path, module):
+    tools = Path(__file__).resolve().parents[1]
+    package = module.split("/")[0]
+    installed = tmp_path / package / "lib/python3.12/site-packages" / module
+    installed.parent.mkdir(parents=True)
+    installed.write_text("# stale")
+    (tmp_path / "setup.bash").write_text("echo loaded")
+    result = subprocess.run(["bash", "-c", 'source "$1"', "bash", str(tools / "activate_development_env.sh")],
+                            env=dict(os.environ, INSTALL_BASE=str(tmp_path)), capture_output=True, text=True)
+    assert result.returncode != 0
+    assert str(installed) in result.stderr
+    assert "loaded" not in result.stdout

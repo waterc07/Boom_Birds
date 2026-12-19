@@ -16,6 +16,7 @@ import rclpy
 from rclpy.context import Context
 from rclpy.parameter import Parameter
 from launch import LaunchContext
+from launch.actions import DeclareLaunchArgument
 from launch_ros.actions import Node
 from launch.utilities import perform_substitutions
 from boom_birds_bringup.lifecycle import State
@@ -274,6 +275,34 @@ def test_balanced_profile_keeps_geometry_and_configured_profile_unmodified():
         tag_task_launch.tagComputeProfile("unknown")
 
 
+@pytest.mark.parametrize("task", ["tag_takeoff_land", "tag_return_turn", "tag_forward_land"])
+@pytest.mark.parametrize("fastStart", ["false", "true"])
+def test_basic_launch_keeps_web_vio_parameters(task, fastStart, tmp_path, monkeypatch):
+    from test_hardware_profile import bundle
+    context = LaunchContext()
+    for action in tag_task_launch.taskLaunch(task).entities:
+        if isinstance(action, DeclareLaunchArgument):
+            action.execute(context)
+    args = bundle(tmp_path)
+    args.update(attitude_config_file=str(ATTITUDE.with_name("velocity_hardware.yaml")),
+                tag_config_file=str(TAG), tag_test_only="true", fast_start=fastStart)
+    context.launch_configurations.update(args)
+    parameters = {}
+
+    class CaptureNode(Node):
+        def __init__(self, **kwargs):
+            parameters[kwargs["executable"]] = kwargs.get("parameters")
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(tag_task_launch, "Node", CaptureNode)
+    tag_task_launch.taskNodes(context)
+    vio = parameters["run_subscribe_msckf"][0]
+    assert vio["multi_threading_subs"] is True and vio["multi_threading_pubs"] is False
+    assert vio["graceful_shutdown"] is True
+    assert vio["init_window_time"] == 6.0 and vio["track_frequency"] == 0.0
+    assert parameters["shared_stereo_depth"][-1]["rate_hz"] == 20.0
+
+
 def test_basic_profile_enables_geometry_without_changing_balanced():
     basic = tag_task_launch.tagComputeProfile("basic")
     assert basic["vio"]["stereo_geometry_check"] is True
@@ -282,7 +311,12 @@ def test_basic_profile_enables_geometry_without_changing_balanced():
     assert basic["vio"]["init_wait_for_motion"] is False
     assert basic["vio"]["init_window_time"] == 6.0
     assert basic["downward"]["publish_rate_hz"] == 20.
-    assert basic["stereo"]["rate_hz"] == 8.
+    assert basic["stereo"]["rate_hz"] == 20.
+    assert basic["vio"]["multi_threading_subs"] is True
+    assert basic["vio"]["visual_update_timeout_s"] == 0.5
+    assert basic["vio"]["num_pts"] == 80
+    assert basic["vio"]["max_clones"] == 4
+    assert basic["vio"]["max_msckf_in_update"] == 10
     assert basic["depth"]["max_processing_rate_hz"] == 6.
     assert tag_task_launch.tagComputeProfile("balanced")["downward"]["publish_rate_hz"] == 10.
     assert "init_wait_for_motion" not in tag_task_launch.tagComputeProfile("balanced")["vio"]

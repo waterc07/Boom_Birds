@@ -1,6 +1,8 @@
 # 当前状态与下一步
 
-更新：2026-12-14。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+更新：2026-12-19。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+
+12-19 WSL 主安装与独立 runtime 均通过双目 VIO 合成回放，脱机回归 14 组全通过。见[12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio)。
 
 11-19 脱机回归（基线 `9464734`）：WSL 独立安装树 11 包构建通过，OpenVINS 11 项 CTest 通过。修复 SIH ULog 归属后沿用该安装树，在 Cyclone DDS 回环下运行 CI 范围的脱机检查，11 组全通过。EGO 完整验证仍待运行。见[11-19 记录](history/STATUS_2026-11.md#2026-11-19-sih-日志归档与脱机回归)。
 
@@ -65,7 +67,7 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 项目 | 当前实现 | 默认入口 | Pi 部署（最后记录） | 验收 |
 | --- | --- | --- | --- | --- |
 | 0.8 m 三项基础任务 | Pi 位置/速度误差导引；MAVROS 纯速度＋航向；VIO ODOMETRY 仅速度融合；近地 PX4 Land；无 Pi 悬停推力模型 | 三个 Tag launch 默认 px4_velocity、basic、handover=false；dry_run=true、start=false；60/14 s；旧 companion_attitude 显式保留 | 11-04 static-start-20261104-01 覆盖 velocity-tag-20261104-01；测试脚本已更新；同版本 bb_odometry 插件单独构建；current 不变 | PARTIAL：速度任务 SIH、原取消/断流/错误 ID 与 WSL/Pi 软件和线端证据见[本轮记录](history/STATUS_2026-11.md#2026-11-04-px4-速度闭环与外部视觉速度接口)。真实 EKF 速度融合、传输时效、控制及实飞未验收；IMU 削顶/估计器重置未关闭 |
-| 起飞前输入输送 | 普通入口 500 样本，任务 1 简化入口 20 Hz/50 样本；body 源时间戳去重；下视原图检查与 Tag 质量分离；OpenVINS IMU 缓存 200 条 | basic 前视/深度 8/6 Hz、下视原图/检测 20/10 Hz、图像订阅深度 1；首飞准备超时 180 s | 11-05 fast-start-20261105-01 覆盖 runtime-steady；现场 test1 已选择简化层；正式 current/current-vio 不变 | WSL bringup 214、sensing 207、控制 326 PASS；ARM 11 CTest PASS。地面输入检查不等于起飞通过，详见[记录](history/STATUS_2026-11.md#2026-11-05-任务-1-启动时钟与下视设备匹配) |
+| 起飞前输入输送 | 普通入口 500 样本，任务 1 简化入口 20 Hz/50 样本；body 源时间戳去重；下视原图检查与 Tag 质量分离；OpenVINS IMU 缓存 200 条 | basic 前视/深度 20/6 Hz、OpenVINS 多线程订阅、普通和快速启动均为 6 s 初始化、下视原图/检测 20/10 Hz、图像订阅深度 1；首飞准备超时 180 s | 11-05 fast-start-20261105-01 覆盖 runtime-steady；现场 test1 已选择简化层；正式 current/current-vio 不变 | WSL bringup 214、sensing 207、控制 326 PASS；ARM 11 CTest PASS。12-19 WSL basic 合成回放已核对网页台架参数和双目/深度 20/6 Hz，未部署到 Pi，下视共载待测。地面输入检查不等于起飞通过，详见[记录](history/STATUS_2026-11.md#2026-11-05-任务-1-启动时钟与下视设备匹配) |
 | 静止冷启动与速度状态时间戳 | OpenVINS 可选静态初始化；先检查 IMU 完整窗口；ESTIMATOR_STATUS 复用最多 20 ms 等待，不改采样时间与拒绝规则 | Tag basic：try_zupt=false、init_wait_for_motion=false、init_window_time=6.0；configured/balanced 不覆盖 | 11-04 static-start-20261104-01；OpenVINS 原生构建及控制/bringup 覆盖层；三个测试脚本已选择，current/current-vio 不变 | 静止初始化及真实输出已观测；WSL/Pi 各 11 CTest、311 控制测试通过。末轮 100 s 地面检查：775 次视觉更新、4012 条 body odom、1271 条 sensor-only VIO 观测发布到匹配 MAVROS；PX4 首次有效后 378 条状态中 3 条时效失败；未取得 EV 独立 aiding 回执，未解锁/控制/飞行。见[记录](history/STATUS_2026-11.md#2026-11-04-静止冷启动与速度融合参数回读) |
 | 任务 1 PX4 本地估计首飞 | [D-090](DECISIONS.md#d-090任务-1-支持-px4-本地估计起降) 的垂直速度起步与下视 Tag／特征降落。`land` 支持遥控悬停预发送和 [D-091](DECISIONS.md#d-091任务-1-land-接管前重建参考) 的接管前参考重建 | 仓库 launch 默认关闭 `px4_local_feedback` 与 `airborne_landing`。经授权的任务 1 配置可使用本地估计，`land` 由脚本显式选择并禁止发送解锁 | 11-06 `test1_takeoff_land.sh` 选用 `candidates/task1-land-reset-20261106-01`，叠加 `fast-start-20261105-01`。飞控末次参数回读 `EKF2_EV_CTRL=0`，时效系数 2.2。正式 `current`／`hardware/current-vio` 保留原入口。状态发布和开会话顺序修复待部署 | PARTIAL。Pi 配置检查与 launch 静态构造通过。11-19 本机 [SIH 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih)通过。已有短时离地，`fly` 完整 0.8 m 起降与 `land` Offboard 交接均未验收。`hardware_verified=false`，现场许可仅任务 1。见[本地估计候选](history/STATUS_2026-11.md#2026-11-06-任务-1-px4-本地估计候选)与[接管前重置](history/STATUS_2026-11.md#2026-11-06-任务-1-land-接管前参考重置) |
 | [原地悬停](../companion/ros2_ws/src/boom_birds_sim/README.md#原地悬停) | 复用任务 1，原地保持 1 s 后降落 | 仅 Gazebo 显式选择 `hover`，默认仍为任务 1 | 不涉及 | 12-14 两包构建及场景生成通过，SDF 校验通过（10 条 `gz_frame_id` 警告），241 项分组回归通过，完整 SITL 未运行 |
@@ -126,7 +128,7 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 用途 | 选择入口 | 状态与限制 |
 | --- | --- | --- |
 | 独立深度预览/模块默认标定 | `stereo_depth/calibration/upright_20261022/candidate.npz`（10-17 批次转正派生） | 27 组真实棋盘，含 5 组留出；基线 67.7368 mm；默认加载与几何检查通过，独立尺测未完成 |
-| 本次 VIO 开发候选 | WSL `/home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 已选 `usb-stereo-vio-20261018-upright-20261022`；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；本次三个 VIO YAML 与已测试 scene-06 逐字节一致 |
+| 本次 VIO 开发候选 | WSL `/home/waterc/workspace/Boom_Birds/hardware/calibration/vio/current-vio`；Pi `/home/gmaster/boombirds/hardware/current-vio` | WSL 12-19 的 `calibration.env` 选择 `stereo/estimator_config.yaml` 与原 `stereo.npz`（[D-097](DECISIONS.md#d-097基础任务采用网页台架的双目-vio-参数)）；Pi 已选scene-06 感知基线 的同方向配置，基线 67.4664 mm；WSL 三个双目 YAML 与 12-06 网页台架配置逐字节一致 |
 | Pi 运行环境 | `/home/gmaster/boombirds/current/run.sh`；`activate.sh` 仅加载环境 | 10-27 正式 feature-ekf-20261027-01；533 文件冻结清单，73 模块核对及入口检查通过；已做真实输入 dry-run，任务 IDLE、零控制目标，原 scene-06 作为依赖保留 |
 
 图像、NPZ、双目 chain、T_I_C0 与时间偏移必须同方向版本，操作见[感知包](../companion/ros2_ws/src/boom_birds_sensing/README.md#已选开发配置)。开发候选保持 hardware_verified=false，T_I_B 未测；原始 session-05 的 ABORTED/REJECTED 及采用范围、随机游走工程假设见[标定记录](history/STATUS_2026-10.md#2026-10-18-采用已有数据的相机imu-标定候选)。
@@ -180,6 +182,7 @@ Pi 原生构建、完整直接回放与目标速率 ROS 已完成：早前 ARM/Q
 
 | 内容 | 记录 |
 | --- | --- |
+| WSL 安装与双目 VIO 参数回读 | [12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio) |
 | 任务 1 空中降落交接 SIH | [11-19 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih) |
 | 任务 1 仓库收口与脱机回归 | [11-09 记录](history/STATUS_2026-11.md#2026-11-09-任务-1-仓库收口与脱机回归) |
 | GitHub MAVROS 转发测试时序 | [11-09 CI 记录](history/STATUS_2026-11.md#2026-11-09-github-mavros-转发测试时序修复) |

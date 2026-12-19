@@ -8,14 +8,13 @@
 
 set -eo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-source "${root}/companion/ros2_ws/tools/activate_python_env.sh"
-source "${BB_NAV_INSTALL:-${root}/.build/ros2/install}/setup.bash"
+INSTALL_BASE="${BB_NAV_INSTALL:-${INSTALL_BASE:-${root}/.build/ros2/install}}" source "${root}/companion/ros2_ws/tools/activate_development_env.sh"
 if [[ -n "${BB_OV_INSTALL:-}" ]]; then
-  source "${BB_OV_INSTALL}/setup.bash"
+  source "${BB_OV_INSTALL}/local_setup.bash"
 fi
-source "${BB_GAZEBO_BUILD_ROOT:-${HOME}/workspace/Boom_Birds-local/bb_build/gazebo-workspace}/install/setup.bash"
-# 仿真与回放读取当前源码；编译插件仍来自 Gazebo 安装前缀。
-if [[ "${BB_GAZEBO_SOURCE_OVERLAY:-1}" == 1 ]]; then
+source "${BB_GAZEBO_BUILD_ROOT:-${HOME}/workspace/Boom_Birds-local/bb_build/gazebo-workspace}/install/local_setup.bash"
+# 仅显式调试时从源码覆盖已安装的 Python 包。
+if [[ "${BB_GAZEBO_SOURCE_OVERLAY:-0}" == 1 ]]; then
 export PYTHONPATH="${root}/companion/ros2_ws/src/boom_birds_sim:${root}/companion/ros2_ws/src/boom_birds_control:${root}/companion/ros2_ws/src/boom_birds_sensing:${root}/companion/ros2_ws/src/stereo_depth:${PYTHONPATH:-}"
 fi
 if [[ -n "${BB_GAZEBO_MIDDLEWARE_ENV:-}" ]]; then

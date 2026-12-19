@@ -8,10 +8,9 @@
 
 set -eo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-source "${root}/companion/ros2_ws/tools/activate_python_env.sh"
-source "${BB_NAV_INSTALL:-${root}/.build/ros2/install}/setup.bash"
+INSTALL_BASE="${BB_NAV_INSTALL:-${INSTALL_BASE:-${root}/.build/ros2/install}}" source "${root}/companion/ros2_ws/tools/activate_development_env.sh"
 if [[ -n "${BB_OV_INSTALL:-}" ]]; then
-  source "${BB_OV_INSTALL}/setup.bash"
+  source "${BB_OV_INSTALL}/local_setup.bash"
 fi
 BB_GAZEBO_BUILD_ROOT="${BB_GAZEBO_BUILD_ROOT:-${HOME}/workspace/Boom_Birds-local/bb_build/gazebo-workspace}"
 BUILD_BASE="${BB_GAZEBO_BUILD_ROOT}/build" INSTALL_BASE="${BB_GAZEBO_BUILD_ROOT}/install" \

@@ -78,7 +78,7 @@ export BOOM_BIRDS_VENV="${BOOM_BIRDS_VENV:-/home/waterc/workspace/Boom_Birds/com
 export BUILD_BASE="${BUILD_BASE:-${BB_PROJECT_ROOT}/.build/ros2/build}"
 export INSTALL_BASE="${INSTALL_BASE:-${BB_PROJECT_ROOT}/.build/ros2/install}"
 export LOG_BASE="${LOG_BASE:-${BB_PROJECT_ROOT}/.build/ros2/log}"
-export OV_INSTALL="${OV_INSTALL:-${BB_PROJECT_ROOT}/.build/ros2/install}"
+export OV_INSTALL="${OV_INSTALL:-${INSTALL_BASE}}"
 evid="${BB_SIH_EVID:-/home/waterc/workspace/Boom_Birds-local/bb_build/sih-evidence/missions/$scenario}"
 [[ ! -e "$evid" ]] || { echo "证据目录已存在，拒绝覆盖：$evid" >&2; exit 2; }
 mkdir -p "$evid"
@@ -106,9 +106,8 @@ GUARD
 if ss -lunp 2>/dev/null | grep -q ':14580 '; then
   echo "UDP 14580 已占用，拒绝启动" >> "$evid/preflight.txt"; exit 4
 fi
-stage "activate"; source companion/ros2_ws/tools/activate_python_env.sh > "$evid/env.log" 2>&1 || exit 2
-stage "source-install"; source "${INSTALL_BASE}/setup.bash" >> "$evid/env.log" 2>&1 || exit 2
-if [[ "${OV_INSTALL}" != "${INSTALL_BASE}" && -f "${OV_INSTALL}/local_setup.bash" ]]; then source "${OV_INSTALL}/local_setup.bash" >> "$evid/env.log" 2>&1; fi
+stage "source-install"; source companion/ros2_ws/tools/activate_development_env.sh > "$evid/env.log" 2>&1 || exit 2
+if [[ "${OV_INSTALL}" != "${INSTALL_BASE}" ]]; then source "${OV_INSTALL}/local_setup.bash" >> "$evid/env.log" 2>&1; fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-194}"
 export ROS_LOCALHOST_ONLY=1
 export MAVLINK20=1

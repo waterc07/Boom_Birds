@@ -41,6 +41,16 @@ source /opt/ros/jazzy/setup.bash
 source "${_bbVenv}/bin/activate"
 export PYTHONNOUSERSITE=1
 
+# WSL 可把 Jazzy 的 Cyclone DDS 二进制包解到本机 .build 目录。
+_bbDds="${_bbWsRoot%/companion/ros2_ws}/.build/cyclone/opt/ros/jazzy"
+if [[ ! -f /opt/ros/jazzy/lib/librmw_cyclonedds_cpp.so && -f "$_bbDds/lib/librmw_cyclonedds_cpp.so" ]]; then
+  if [[ ":${AMENT_PREFIX_PATH:-}:" != *":$_bbDds:"* ]]; then
+    export AMENT_PREFIX_PATH="${AMENT_PREFIX_PATH:+${AMENT_PREFIX_PATH}:}$_bbDds"
+    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+${LD_LIBRARY_PATH}:}$_bbDds/lib:$_bbDds/lib/$(gcc -print-multiarch)"
+  fi
+fi
+unset _bbDds
+
 export BOOM_BIRDS_WS="${_bbWsRoot}"
 export BOOM_BIRDS_PYTHON="${_bbVenv}/bin/python"
 echo "[env] ROS_DISTRO=${ROS_DISTRO:-?} python=${BOOM_BIRDS_PYTHON}"

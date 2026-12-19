@@ -410,6 +410,7 @@ class Px4InterfaceNode(Node):
         self.declare_parameter("max_resume_position_jump_m", 0.3)
         self.declare_parameter("max_resume_attitude_jump_rad", 0.2)
         self.attitude_controller = None
+        self.touchdown = None
         self._vioFeedback = None
         self._attitudeFeedbackError = "vio_missing"
         self._pendingAttitudeOdom = deque()

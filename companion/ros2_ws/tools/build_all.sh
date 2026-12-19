@@ -32,6 +32,10 @@ LOG_BASE="${LOG_BASE:-${wsRoot%/companion/ros2_ws}/.build/ros2/log}"
 lock="${BUILD_LOCK:-${HOME}/workspace/Boom_Birds-local/bb_build/build.lock}"
 lockWait="${BUILD_LOCK_WAIT:-1800}"
 
+# WSL 继承的 Windows PATH 会让 CMake 在挂载盘上逐项搜索依赖。
+if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+  PATH="$(printf '%s' "$PATH" | tr : '\n' | sed -E '/^\/mnt\/[a-zA-Z]\//d' | paste -sd: -)"
+fi
 mkdir -p "$(dirname "${lock}")"
 cd "${wsRoot}"
 # ROS 的 setup.bash 与 set -u 不兼容（会因 AMENT_TRACE_SETUP_FILES 未定义而退出），
@@ -52,8 +56,11 @@ ulimit -v "${BB_VMEM_KB:-4194304}" 2>/dev/null || true
 
 # colcon 对重复 --cmake-args 只保留最后一组；合并后再调用，避免丢失 Release/-g0。
 colconArgs=()
-cmakeArgs=(-DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -g0'
+cmakeArgs=("-DPython3_EXECUTABLE=${VIRTUAL_ENV}/bin/python3" -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -g0'
             -DCMAKE_JOB_POOLS=compile=2 -DCMAKE_JOB_POOL_COMPILE=compile)
+if [[ "$BUILD_BASE" == "${wsRoot%/companion/ros2_ws}/.build/ros2/build" ]]; then
+  cmakeArgs+=(-DBB_BUILD_GRIDMAP_TESTS=ON)
+fi
 inCmakeArgs=0
 for argument in "$@"; do
   if [[ "$argument" == --cmake-args ]]; then

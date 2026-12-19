@@ -407,9 +407,18 @@ class StereoSourceNode(Node):
         self._readerThread.start()
 
     def _readerLoop(self) -> None:
+        # 文件读取不阻塞。按相对帧时间回放，显式指定的历史起点只影响消息时间戳。
+        replayOffset = None
         while not self._stop.is_set():
             try:
                 frame = self.frame_source.nextFrame()
+                if self.mode == "replay":
+                    now = time.monotonic()
+                    if replayOffset is None:
+                        replayOffset = now - frame.capture_mono_s
+                    delay = replayOffset + frame.capture_mono_s - now
+                    if delay > 0 and self._stop.wait(delay):
+                        return
             except Exception as exc:  # noqa: BLE001 - 采集失败必须可见
                 self.counters["capture_errors"] += 1
                 self.counters["last_error"] = f"{type(exc).__name__}: {exc}"

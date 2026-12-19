@@ -815,11 +815,34 @@ def test_loopback_peer_drains_all_queued_setpoints():
     try:
         message = peer.mav.set_position_target_local_ned_encode(
             1, 1, 1, 1, 0, 1., 2., 3., 0., 0., 0., 0., 0., 0., 0., 0.)
+        # WSL 的 sendto 返回时，20 个包未必都已到达。
         for _ in range(20):
             peer.sock.sendto(message.pack(peer.mav), peer.sock.getsockname())
-        peer.pump()
+        deadline = time.monotonic() + 1.0
+        while len(peer.setpoints) < 20 and time.monotonic() < deadline:
+            peer.pump()
+            if len(peer.setpoints) < 20:
+                time.sleep(.001)
         assert len(peer.setpoints) == 20
         peer.pump()
+        assert len(peer.setpoints) == 20
+        assert peer.sock.gettimeout() == .02
+    finally:
+        peer.close()
+
+
+def test_single_pump_drains_already_available_datagrams():
+    from unittest.mock import patch, Mock
+
+    peer = FakePx4Peer()
+    try:
+        message = peer.mav.set_position_target_local_ned_encode(
+            1, 1, 1, 1, 0, 1., 2., 3., 0., 0., 0., 0., 0., 0., 0., 0.)
+        packet = (message.pack(peer.mav), peer.sock.getsockname())
+        sock = Mock(wraps=peer.sock)
+        sock.recvfrom.side_effect = [packet] * 20 + [BlockingIOError()]
+        with patch.object(peer, "sock", sock):
+            peer.pump()
         assert len(peer.setpoints) == 20
         assert peer.sock.gettimeout() == .02
     finally:

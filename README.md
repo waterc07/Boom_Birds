@@ -122,7 +122,8 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 | 位置 | 内容与边界 |
 | --- | --- |
 | `.build/ros2/{build,install,log}` | 当前 ROS 2 主构建、安装和日志，Git 忽略 |
-| `~/workspace/Boom_Birds-local/bb_build/` | 独立 Gazebo 构建、SIH 新证据及历史验证批次 |
+| `.build/cyclone/` | WSL 本机 Jazzy Cyclone DDS 依赖，系统已安装时优先使用系统包 |
+| `~/workspace/Boom_Birds-local/bb_build/` | 独立 runtime 与 Gazebo 构建、SIH 证据及历史验证批次 |
 | /home/waterc/workspace/Boom_Birds-local/bb_data/ | 已回收 bag、配置、分析与部署证据；保留原路径和校验信息 |
 | /home/waterc/workspace/Boom_Birds-local/boombirds-data/ | 独立 stereo_depth 工具的采集与输出 |
 | [hardware/calibration/vio/](hardware/calibration/vio/README.md) | WSL 本机标定候选与 `current-vio` 选择。实际配置由 Git 忽略，Pi 部署记录见 [STATUS](docs/STATUS.md#当前配置与标定) |
