@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boom Birds · 空地测试</title>
+<link rel="icon" href="./bird.svg">
+<link rel="stylesheet" href="./station.css">
+<link rel="stylesheet" href="./flat.css">
+</head>
+<body>
+<header>
+  <div class="logo"><img src="./bird.svg" width="38" height="38" alt=""><div>BOOM BIRDS<small>飞行仿真上位机</small></div></div>
+  <div class="tabs" aria-label="测试场地"><a href="/?page=plan">27UC 场地</a><b aria-current="page">空地测试</b></div>
+  <button class="primary" id="launch">▶ 起飞预演</button>
+  <button id="sitl" disabled>运行 PX4 闭环</button>
+</header>
+<main>
+  <div class="toolbar">
+    <div class="title"><span id="modeText" class="badge">空地</span><h1>航线规划</h1></div>
+    <div id="store">
+      <input id="name" maxlength="80" aria-label="方案名称" placeholder="方案名称">
+      <button id="save">保存</button>
+      <select id="saved" aria-label="本机方案"></select><button id="load">载入</button>
+    </div>
+  </div>
+  <div class="desk">
+    <div class="left">
+      <section>
+        <div id="tools">
+          <span>地图点选</span><button data-mode="start">起飞点</button><button data-mode="target">观测板</button>
+          <button data-mode="radar">雷达双板</button><button data-mode="points">＋ 航点</button>
+        </div>
+        <canvas id="field" aria-label="空地俯视图，东向右、北向上，每格一米"></canvas>
+        <div class="line foot"><span id="hint"></span><output id="cursor">28 × 15 m</output></div>
+      </section>
+      <section class="deck">
+        <div class="readout">
+          <div>阶段<b id="phaseText">规划中</b></div><div>离地高度<b id="height">—</b></div>
+          <div>机头方向<b id="heading">—</b></div><div>双板视野<b id="boardState">—</b></div>
+          <div>观测板视野<b id="viewState">—</b></div>
+        </div>
+        <div class="line">
+          <button id="play" disabled>播放</button>
+          <input type="range" id="seek" min="0" max="1" step="0.01" value="0" disabled aria-label="预演时间">
+          <output id="clock">0.0 / 0.0 s</output><button id="return" disabled>↩ 回库</button>
+        </div>
+        <div class="line foot"><span role="status" id="message">运动学预演 · 仅估算几何可见性，未接入 PX4</span><a id="sdf" download hidden>下载场景 SDF ↓</a></div>
+        <figure id="camera" hidden><figcaption>前视单目 · PX4 仿真</figcaption><img id="front" alt="前视图像"></figure>
+      </section>
+    </div>
+
+    <section id="panel">
+      <div class="line"><h2>起飞与回库</h2><label>己方阵营 <select id="team"><option value="blue">蓝方</option><option value="red">红方</option></select></label></div>
+      <div class="numbers" id="start"></div>
+      <div class="line split"><h2>非接触观测</h2><select id="kind" aria-label="观测目标"><option value="">无目标</option><option value="base">基地装甲板</option><option value="outpost">前哨站装甲板</option></select></div>
+      <div class="numbers" id="target"></div>
+      <p id="standoff">航点结束后到板面正前方 0.85 m 观测 5.2 s，随后原路回库。</p>
+      <div class="line split"><h2>视觉辅助</h2><label><input type="checkbox" id="radarEnabled"> 己方雷达双板</label></div>
+      <div class="numbers" id="radar"></div>
+      <p>板高取中心离地高度。板面法向和机头均以东为 0°、北为 90°。</p>
+      <div class="line split"><h2 id="count">航点</h2><button id="add">＋ 添加航点</button></div>
+      <div id="list"></div>
+      <div id="actions" class="line"><b id="selected"></b><button id="up">上移</button><button id="down">下移</button><button id="del">删除</button></div>
+      <div class="numbers" id="waypoint"></div>
+      <p>飞行中机头沿航段。停点朝向留空时沿用航向。航点高度均为离地米数。</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="./flat.js"></script>
+</body></html>

@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+station="$(pwd -P)"
+batch="$HOME/workspace/Boom_Birds-local/bb_data/rmuc2027-vision-v1-20261220-01"
+unit=boom-birds-station-8765
+url=http://127.0.0.1:8765
+ours() {
+    local pid
+    pid=$(systemctl --user show "$unit" -p MainPID --value)
+    [[ $pid =~ ^[1-9][0-9]*$ ]] && grep -Fqxz "$station/server.py" "/proc/$pid/cmdline"
+}
+case "${1:-serve}" in
+    serve)
+        if ours; then echo "$url"; exit 0; fi
+        test -s "$batch/station-assets/arena.bin"
+        # Keep wsl.exe attached. User units alone do not keep a WSL distribution alive.
+        exec systemd-run --user --wait --setenv=DISPLAY --setenv=WAYLAND_DISPLAY --unit="$unit" --collect --working-directory="$station" \
+            /usr/bin/python3 -Bs "$station/server.py" --batch "$batch" --port 8765
+        ;;
+    check)
+        ours && curl -fsS --max-time 3 "$url/api/runs" >/dev/null || exit 1
+        echo "$url"
+        ;;
+    stop)
+        if ! ours; then echo "Station not running"; exit 0; fi
+        flock --nonblock -E 35 "$batch/station-api/active" systemctl --user stop "$unit" || {
+            echo "Station still running. If a flight is active, wait for scoring and try again." >&2
+            exit 1
+        }
+        ;;
+    *) echo "Usage: $0 serve|check|stop" >&2; exit 2 ;;
+esac

@@ -1,0 +1,15 @@
+{
+  "design": "BB-R7-1120-v1",
+  "blue": {
+    "source": "simulation",
+    "platform_center_m": [15.005, 0.0, 2.4],
+    "face_center_m": [14.580, 0.0, 3.7],
+    "inward_deg": 180.0
+  },
+  "red": {
+    "source": "simulation",
+    "platform_center_m": [-15.005, 0.0, 2.4],
+    "face_center_m": [-14.580, 0.0, 3.7],
+    "inward_deg": 0.0
+  }
+}

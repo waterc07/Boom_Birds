@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boom Birds · 27UC 飞行台</title>
+<link rel="icon" type="image/svg+xml" href="./bird.svg">
+<link rel="stylesheet" href="./station.css">
+<link rel="stylesheet" href="./planning.css">
+<link rel="stylesheet" href="./armor.css"></head>
+<body>
+<header>
+  <div class="logo"><img src="./bird.svg" width="38" height="38" alt=""><div>BOOM BIRDS<small>飞行仿真上位机</small></div></div>
+  <nav><button id="watch" class="selected">飞行监控</button><button id="edit">航线规划</button><button id="history">架次对比</button><a class="flatLink" href="/flat.html">空地测试 ↗</a></nav>
+  <div id="connection"><i></i><span id="network">连接中</span></div>
+  <button class="primary" id="launch" disabled><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2Zm8 2 10-10"/></svg>启动仿真</button>
+</header>
+<main>
+ <div id="monitor">
+  <div class="toolbar">
+    <div class="title"><span class="badge" id="mode">回放</span><h1 id="missionTitle">东线 · P01 回库</h1></div>
+    <label class="case">架次<select id="runs" aria-label="仿真架次"></select></label>
+    <span id="liveJump" hidden><button class="link" id="toLive">查看实时仿真 ↗</button></span>
+    <span class="stack">27UC<em></em>175 g<em></em>Gazebo + PX4 SITL</span>
+  </div>
+  <div id="wpInfo" hidden><button id="returnNow" hidden>↩ 一键回库</button><span id="returnMessage" role="status"></span><span id="wpProgress"></span><span id="observationStatus" role="status" hidden></span><button id="editFlight" class="link">编辑此航线 ↗</button></div>
+  <div class="metrics">
+    <div><label>水平速度</label><strong id="speed">—</strong> m/s</div>
+    <div><label title="以 P01 静置为零，负值表示低于机位">相对 P01</label><strong id="height">—</strong> m</div>
+    <div><label>水平误差</label><strong id="error">—</strong> cm</div>
+    <div><label>光流质量</label><strong id="flowQ">—</strong><span> / 255</span></div>
+    <div><label>VIO 融合</label><b id="vio">—</b></div>
+    <div><label>PX4</label><b id="armed">—</b></div>
+  </div>
+  <div class="work">
+    <section class="stage">
+      <div id="arena" aria-busy="true"></div>
+      <div id="topline"><span class="phase"><i></i><span id="phase">加载场地</span></span><span class="switch" id="views">
+        <button data-view="iso" class="selected">斜视</button><button data-view="follow">跟随</button><button data-view="top">俯视</button><button data-view="field">全场</button>
+      </span></div>
+      <label id="fieldControl" hidden>
+        <select id="fieldView" aria-label="场地机构特写">
+          <option value="">机构特写</option><option value="energy">能量机关</option>
+          <option value="outpost_blue">蓝方前哨</option><option value="outpost_red">红方前哨</option>
+          <option value="dart_blue">蓝方基地靶</option><option value="dart_red">红方基地靶</option>
+        </select>
+        <span id="fieldStatus" hidden></span>
+      </label>
+      <div id="position"><div id="coordinates"></div>
+        <div id="direction" title="ENU 机头与水平速度方向的最小夹角。速度低于 0.35 m/s 时不显示速度方向。"></div>
+        <div id="egoStatus" hidden></div></div>
+      <div id="loading" role="status">正在加载场景…</div>
+      <div id="mapBottom"><span class="legend"><span>飞行真值</span><span>位置估计</span><span id="bypassLegend" hidden title="橙色虚线连接当前与剩余绕行目标，圆环标出临时航点。"></span><span id="egoLegend" hidden>EGO B 样条</span><span id="moverLegend" hidden title="随采样时刻显示的仿真箱体真值">移动障碍</span></span>
+      <button id="full" aria-label="全屏场地" title="全屏场地"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M21 15v6h-6"/></svg></button></div>
+    </section>
+    <aside id="sensors">
+      <section class="camera">
+        <div class="camTitle">
+          <div class="frontHeading"><h2>前视单目</h2>
+            <button id="armorOpen" type="button" aria-label="装甲板练习" title="27UC 前视仿真 · 手动点击装甲板" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M2 12h5m10 0h5M12 2v5m0 10v5"/></svg>装甲板
+            </button>
+          </div>
+          <span class="switch" id="frontMode" role="group" aria-label="前视显示">
+            <button id="frontOverlay" class="selected" data-layer="detect" aria-pressed="true" title="同帧识别框与 VIO 跟踪点">叠加</button><button data-layer="raw" aria-pressed="false">原图</button>
+          </span>
+        </div>
+        <button class="screen" id="frontZoom" aria-label="放大前视"><canvas id="front" role="img" aria-label="前视抽帧" hidden></canvas><span id="frontEmpty">等待前视图像</span></button>
+        <div class="frameInfo"><span id="frontNo"></span><small id="frontCount"></small></div>
+      </section>
+      <section class="camera">
+        <div class="camTitle">
+          <h2>下视</h2>
+          <span class="switch" id="downMode" role="group" aria-label="下视显示">
+            <button class="selected" data-layer="detect" aria-pressed="true" title="机位标签与板内 LK 光流，离开机位后显示全幅光流">叠加</button><button data-layer="flow" aria-pressed="false" title="查看独立光流相机的全部 LK 内点">光流</button><button data-layer="raw" aria-pressed="false">原图</button>
+          </span>
+        </div>
+        <button class="screen" id="downZoom" aria-label="放大下视"><canvas id="down" role="img" aria-label="下视抽帧" hidden></canvas><span id="downEmpty">等待下视图像</span></button>
+        <div class="frameInfo"><span id="downNo"></span><small id="downCount"></small></div>
+      </section>
+      <section id="tofPane">
+        <button class="screen" id="tofZoom" aria-label="放大 TMF8829 分区距离"><canvas id="tof" role="img" aria-label="TMF8829 前向全视场分区距离" hidden></canvas><span id="tofEmpty">等待读数</span></button>
+        <div class="depthData">
+          <div><h2>TMF8829 <small id="tofMode"></small></h2><b id="tofState">—</b></div>
+          <div id="tofRange" title="前向航路内障碍区数及其最近距离">—</div>
+          <div id="tofAction" title="避障限速与临时目标的场地坐标">—</div>
+          <div id="tofDelay" title="实际交付延迟、各有效分区模拟噪声标准差均值和丢弃区数" hidden></div>
+          <div class="depthKey"><span>近</span><i></i><span>远 · 黑色无效</span><small id="tofNo"></small></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <section class="console">
+    <div class="transport">
+      <button id="rewind" title="从离地开始" aria-label="回到离地"><svg viewBox="0 0 24 24"><path d="M4 5v14M20 5 8 12l12 7z"/></svg></button>
+      <button id="play" aria-label="播放或暂停"></button>
+      <div class="clock"><b id="now">—</b><span> / </span><span id="length">—</span><small> s</small></div>
+      <select id="rate" aria-label="回放倍速"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <select id="egoPlans" hidden aria-label="跳到 EGO 轨迹"></select>
+      <div id="outcome"></div>
+    </div>
+    <div id="scrub"><div id="bar"><div id="gap"></div><div id="progress"></div></div><input type="range" min="0" step=".001" id="time" aria-label="离地后秒数"></div>
+    <div id="jumps"></div>
+    <dl id="egoScore" hidden aria-label="移动避障统计"></dl>
+  </section>
+  <p class="hint" id="egoRule" hidden></p>
+  <div class="detail">
+    <section class="chart"><div class="camTitle"><h2>飞行曲线</h2><button id="worst" class="link" disabled>定位最大水平误差 ↗</button></div>
+      <span class="switch" id="curves"><button class="selected" data-signal="speed">速度 m/s</button><button data-signal="error">水平误差 cm</button><button data-signal="height">相对 P01 / m</button><button data-signal="angle" title="真值水平速度 ≥0.35 m/s 时的机头与速度方向差">航向差 °</button></span>
+      <canvas id="plot"></canvas>
+    </section>
+    <section id="panel"><div class="camTitle"><h2>导航与机位</h2><small id="epoch"></small></div>
+      <dl id="navData"></dl><p id="msg"></p></section>
+  </div>
+ </div>
+ <div id="planner" hidden>
+  <div class="toolbar planTools"><h1>航线规划</h1>
+   <label id="teamControl">己方
+    <select id="team" title="切换阵营会将当前航点和箱体绕场地中心旋转 180°，保持高度和横穿时序">
+     <option value="blue">蓝方 P01</option><option value="red">红方 P01</option>
+    </select>
+   </label>
+   <div id="taskKind" class="switch" role="group" aria-label="航点任务类型">
+    <button data-observe="" aria-pressed="true" class="selected">手动航线</button>
+    <button data-observe="outpost" aria-pressed="false">红方前哨站</button>
+    <button data-observe="base" aria-pressed="false">红方基地</button>
+   </div>
+   <select id="library" aria-label="载入任务"></select>
+   <button id="blankPlan" class="outline">新建</button><button id="savePlan" class="outline">保存到本机</button>
+   <button id="reuse" class="link" hidden>载入当前航线</button>
+   <span id="movingScenarios" class="switch" role="group" aria-label="东线移动避障">
+    <span>东线 · 三箱横穿</span>
+    <button data-moving="1" aria-pressed="false" aria-label="东线移动避障 1">1</button>
+    <button data-moving="2" aria-pressed="false" aria-label="东线移动避障 2">2</button>
+    <button data-moving="3" aria-pressed="false" aria-label="东线移动避障 3">3</button>
+   </span>
+   <a class="speedLink" href="/speed.html" target="_blank" rel="noopener">速度试验 ↗</a><span id="planSum"></span>
+  </div>
+  <div class="planGrid">
+   <section id="mapPane">
+    <div class="camTitle"><h2>27UC <small> · ENU / m</small></h2>
+    <span class="switch" id="mapView"><button data-view="east" class="selected">东线</button><button data-view="route">航线</button><button data-view="field">全场</button></span></div>
+    <div id="planMap">正在加载场地…</div>
+    <div id="motionPreview" hidden>
+     <button id="animateBoxes" class="outline" aria-pressed="false">▶ 预演</button>
+     <input type="range" id="boxTime" aria-label="运动预演秒数" min="0" max="12" step=".01" value="0">
+     <output for="boxTime" id="boxClock">中心</output>
+     <button id="centerBoxes" class="link">回中心</button>
+    </div>
+    <div class="mapHint" id="inspectionHint" hidden>
+      <button id="previewSurvey" type="button" disabled>预览航线</button>
+      <button id="cancelSurvey" type="button" hidden>取消</button>
+      <strong id="previewPhase" role="status"></strong>
+      <span><b>去程</b> · 停留 · <em>返航</em>　己方 P01 往返，仅示意</span>
+    </div>
+    <div class="mapHint" id="draftHint"><span><strong id="movingKey" hidden>粉色方块为箱体，白线为中心行程。</strong><span id="pointHelp">点击加点，拖编号移动。<b>青色</b>沿航段飞行，拖动<em>金箭头</em>设置停稳后的朝向。</span></span><button id="undoEdit" class="link">撤销</button></div>
+   </section>
+   <section id="editPane">
+    <div id="inspection" hidden>
+     <div class="inspectionHead"><h2 id="inspectionLabel"></h2><small>非接触 · 固定航线</small></div>
+     <p>从己方 P01 起飞，前视单目实时识别对方装甲板。悬停 5.1 s，飞后逐帧核对前视光心到对方可见板面的三维距离是否连续 5 s 在 1 m 内。停留结束自动返回己方 P01，未检出也会返航。</p>
+     <ol id="inspectionPath" aria-label="观测航线"></ol>
+     <button id="editSurvey" class="outline">编辑航线及障碍</button>
+     <button id="appendSurvey" class="outline" hidden>接在手动草稿之后</button>
+     <button id="restoreDraft" class="link">↩ 返回手动草稿</button>
+    </div>
+    <div class="loop" id="surveyNote" hidden></div>
+    <div class="planHead"><input id="planName" maxlength="32" aria-label="航线名称" placeholder="航线名称">
+    <button id="addBox" class="outline" title="在当前航线放置可编辑箱体">＋ 障碍物</button><button id="addPoint" class="outline">＋ 航点</button><button id="addHome" class="outline">↩ 加回库点</button></div>
+    <div class="tmfControl">
+     <label for="tmfSize">TMF8829</label>
+     <select id="tmfSize" aria-describedby="avoidLimit staticHint">
+      <option value="32">32×32 · 15 Hz</option>
+      <option value="16">16×16 · 30 Hz</option>
+     </select>
+     <span id="avoidLimit" role="status"></span>
+    </div>
+    <label id="radarControl">
+     <input id="radarBoard" type="checkbox" aria-label="己方雷达双板辅助定位" aria-describedby="radarSide">
+     己方雷达双板辅助定位
+     <small id="radarSide"></small>
+    </label>
+    <div id="editorTabs" class="switch" role="group" aria-label="选择编辑对象" hidden>
+     <button id="boxTab" aria-pressed="true">障碍物</button>
+     <button id="pointTab" aria-pressed="false">航点及速度</button>
+    </div>
+    <span class="loop" id="routeMode"></span>
+    <div id="boxFields" hidden>
+     <div class="planHead"><span class="switch" id="boxPicker" role="group" aria-label="选择箱体">
+      <button data-box="0" aria-label="箱体 A">A</button><button data-box="1" aria-label="箱体 B">B</button><button data-box="2" aria-label="箱体 C">C</button>
+     </span><button id="addAnother" class="outline">＋ 箱体</button><button id="removeBox" class="link">移除</button><button id="resetBoxes" class="link" title="复原当前场景的三个箱体">恢复预设</button></div>
+     <div class="boxGrid">
+      <label>中心 X / m<input type="number" data-field="x" step="any" min="-13.9" max="13.9" required></label>
+      <label>中心 Y / m<input type="number" data-field="y" step="any" min="-7.4" max="7.4" required></label>
+      <label id="boxHeight">箱心 Z / m<input type="number" data-field="z" step="any" min=".1" max="4" required></label>
+      <label>运动轴 / °<input type="number" data-field="axis" step="any" min="-360" max="360" required></label>
+      <label>振幅 / m<input type="number" data-field="amp" step="any" min="0" max="1.5" required></label>
+      <label>周期 / s<input type="number" data-field="period" step="any" min="2" max="12" required></label>
+      <label>初相位<select data-field="phase"><option value="0">0°</option><option value="180">180°</option></select></label>
+      <label>X 尺寸 / m<input type="number" data-field="sx" step="any" min=".12" max="1" required></label>
+      <label>Y 尺寸 / m<input type="number" data-field="sy" step="any" min=".12" max="1" required></label>
+      <label>高度 / m<input type="number" data-field="sz" step="any" min=".2" max="1.5" required></label>
+     </div>
+     <button id="syncBoxes" class="outline">运动及尺寸应用到三箱</button>
+     <p class="loop" id="boxSummary"></p>
+     <p class="loop">东 0°，北 90°。0° 相位从正端起步，180° 从负端起步。振幅为 0 时固定。<span id="boxHeightHint"></span><span id="boxRule"></span></p>
+    </div>
+    <div id="bypass" hidden><span id="detourNote" role="status"></span><button class="link" id="undoDetour">撤销绕行</button></div>
+    <div id="pointList" aria-label="航点、飞行中机头方向和目标速度"></div>
+    <div id="editFields" hidden>
+     <div class="planHead"><h2 id="selectedPoint"></h2>
+      <button id="pointUp" aria-label="航点上移">↑</button><button id="pointDown" aria-label="航点下移">↓</button><button id="removePoint">移除</button>
+     </div>
+     <div class="fieldGrid">
+      <label>东 X / m<input type="number" id="px" step=".01" min="-13.9" max="13.9"></label>
+      <label>北 Y / m<input type="number" id="py" step=".01" min="-7.4" max="7.4"></label>
+      <label>相对高度 / m<input type="number" id="ph" step=".01" min=".20" max=".85" aria-describedby="heightHelp"></label>
+      <label>目标速度 / m/s<input type="number" id="pspeed" step=".001" min=".5" max="3.375"></label>
+      <label>停留 / s<input type="number" id="phold" step=".1" min="0" max="5"></label>
+      <label>到点朝向 / °<input type="number" id="pyaw" min="-360" max="360" step="any" placeholder="随入段" title="停稳后才转向。留空则保持入段朝向，东 0°，北 90°。"></label>
+     </div>
+     <div class="loop" id="heightHelp"></div>
+     <div class="bearing"><span id="legHeading"></span><button id="legYaw" title="清除自定义到点朝向，随入段方向自动更新">随入段方向</button><button id="homeYaw">朝向 P01</button>
+     </div>
+    </div>
+    <div id="cruise" class="bearing" hidden><span>速度预设</span><button id="testSpeed" data-speed="2.925" title="按定位误差回退">2.925 m/s</button><button id="fastSpeed" data-speed="3.375" title="按峰值速度回退">3.375 m/s</button></div>
+    <div id="obstacleBox">
+     <label><input type="checkbox" id="firstObstacle" aria-describedby="obstacleHelp">首段模拟障碍</label>
+     <small id="obstacleHelp">固定在首段中点。自定义位置请点「＋ 障碍物」。</small>
+    </div>
+    <div class="faultGrid"><label>VIO 故障注入<select id="faultLeg"></select></label>
+    <label>断流 / s<input type="number" id="planGap" step=".05" min=".25" max="6"></label></div>
+    <div id="feedback" role="status"></div>
+    <div class="planActions"><button id="checkPlan" class="outline">检查并绕障</button><button id="runPlan" class="primary">执行任务</button></div>
+   </section>
+  </div>
+  <p class="hint"><span id="staticHint"></span>机头沿航段，到点朝向仅在停稳后生效，东 0°、北 90°。自动绕行点计入 12 点上限。P01 静置高度为零。首点和回库点 0.20–0.85 m，其余航点 −1.64–0.85 m。服务端检查沿途地面和结构净空，巡航离地至少 20 cm。航段目标速度 0.5–3.375 m/s，停留 0–5 s。航段中途可停送 VIO，重定位后继续任务。检查、保存或执行时对静态结构冲突自动绕行，制动和重定位可能偏离航线。</p>
+ </div>
+ <div id="compare" hidden>
+   <div class="toolbar"><h1>架次对比</h1><span class="switch" id="filters"><button class="selected" data-group="all">全部</button><button data-group="official">正式组</button><button data-group="replay">预设复飞</button><button data-group="wp">航点任务</button><button data-group="moving">移动避障</button></span><span class="stack">175 g<em></em>四宫格 P01</span></div>
+   <div id="flightFilter" hidden>
+    <label>TMF8829
+     <select id="filterSize">
+      <option value="">全部模式</option><option value="16">16×16</option><option value="32">32×32</option>
+     </select>
+    </label>
+    <input id="filterText" type="search" placeholder="任务名、时间或架次 ID" aria-label="查找移动架次">
+    <span id="filterCount" role="status"></span>
+    <button id="showPicked" aria-pressed="false">只看已选</button>
+    <a id="compareLink" target="_blank" rel="noopener" hidden>所选架次链接 ↗</a>
+    <button id="clearPicked" class="link">重置</button>
+   </div>
+   <section class="list"><div class="scroll"><table><thead><tr id="caseColumns"><th>架次</th><th>目标 m/s</th><th>失效时 m/s</th><th>重定位 s</th><th>水平 P95 cm</th><th>返航 VIO %</th><th>触地偏心 mm</th><th>离地至上锁 s</th><th>解锁至上锁 s</th><th>上锁原因</th><th>仿真 30 s</th></tr>
+    <tr id="movingColumns" hidden><th>选择 · 移动避障架次</th><th>全项 30 s</th><th>连续绕行</th><th>净距下界<br>cm</th><th>首次探测<br>m</th><th>首段确认<br>箱数</th><th>水平峰速<br>m/s</th><th>三箱同步</th><th>航向差<br>P95 °</th><th>转弯<br>P95 °</th><th>仿真<br>s</th><th>墙钟<br>s</th><th>重定位<br>s</th><th>水平误差<br>P95 cm</th><th>触地偏心<br>mm</th><th>绕行最低<br>m/s</th><th>运动中<br>/ 采纳</th><th>规划<br>P95 ms</th><th>断流位置</th><th>断流相对过线<br>s</th><th>返程 VIO<br>%</th></tr></thead><tbody id="cases"></tbody></table></div></section>
+   <p id="movingRule" class="hint" hidden>全项通过要求任务完成，解锁至自动上锁的仿真与墙钟时间均不超过 30 s。三箱须在通过区间内同步越线（相差 ≤ 50 ms），过箱结束前在速度 ≥ 0.35 m/s 时采纳过规划。首段断流须在 EGO 绕行中、速度 ≥ 0.45 m/s。断流相对过线为负表示先断流。连续绕行按过箱全窗最低速度 ≥ 0.25 m/s 且无避障制动评定。首段故障的全项速度检查单独排除光流制动到恢复导航的时段。旧规只要求首段内同步，旧版仅考核首箱通过情况。手动布设只显示任务状态，不参与全项评定。净距扣除 11 cm 机体半径与采样间隔余量。首次探测按首段首次确认可用轨迹时到关联箱体表面的距离统计，缺少数据时显示 —。</p>
+   <p id="caseRule" class="hint">点击架次查看记录。带日期的是网页复飞，单独保留。返航 VIO 按时长统计，截止进入对准阶段。离地按最低机脚高于板面 0.5 mm 计。未注明墙钟的时间均为仿真秒。移动避障按解锁至自动上锁判断 30 秒，非接触观测也按解锁至自动上锁判定，其余任务从离地计时。重定位从停送 VIO 输入算到通过双视角复核并恢复导航。航点任务完成与 30 秒达标分别显示。选择“移动避障”可对比规划与净距。</p>
+ </div>
+ <footer>本机仿真 · Gazebo 动力学与惯导，前视、光流、测距和机位图由场景模型合成。画面为按采样时间显示的抽帧，机体适当放大。实机推力未标定。</footer>
+</main>
+<dialog id="runModal">
+ <form id="startForm">
+ <button type="button" class="close" aria-label="取消">×</button><span class="sup">PX4 SITL　/　27UC</span>
+ <h2 id="runHeadline">启动一次东线仿真</h2>
+ <p id="runText">本地启动 Gazebo 与 PX4。飞机从 P01 起飞，东向移动时停止向 VIO 送帧，恢复后回到 P01。前视相机持续工作。</p>
+ <label for="plan" id="planLabel">选取飞行方案</label><select id="plan" required></select>
+ <dl id="config"></dl>
+ <p id="submitInfo" role="status">只运行本机仿真。关闭页面后，本次飞行会继续，结果保留在历史记录中。</p>
+ <button type="submit" id="confirm" class="primary">开始实时闭环</button>
+ </form>
+</dialog>
+<dialog id="armorDialog" aria-labelledby="armorTitle">
+  <button type="button" class="close" aria-label="关闭装甲板练习">×</button>
+  <h2 id="armorTitle">装甲板练习 <small>27UC 仿真</small></h2>
+  <div class="armorStats">
+    <span>练习分 <b id="armorPoints">0</b></span>
+    <span>命中 / 点击 <b id="armorHits">0 / 0</b></span>
+    <span>命中率 <b id="armorAccuracy">—</b></span>
+    <select id="armorKind" aria-label="练习靶板">
+      <option value="outpost">前哨装甲板</option>
+      <option value="base">基地中央板</option>
+    </select>
+  </div>
+  <div id="armorBoard">
+    <img id="armorPhoto" alt="27UC 前视仿真抽帧" draggable="false" hidden>
+    <button id="armorTarget" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>
+    <span id="armorMiss" aria-hidden="true" hidden>×</span>
+    <span id="armorStamp"></span><span id="armorLabel"></span>
+  </div>
+  <div id="armorBar">
+    <output id="armorStatus" aria-live="polite"></output>
+    <div class="armorActions">
+      <button type="button" id="armorReset">清零</button>
+      <button type="button" id="armorNow">当前帧</button>
+      <button type="button" id="armorNext">下一靶帧 <span aria-hidden="true">→</span></button>
+    </div>
+  </div>
+  <div class="armorContact">
+    <span>回放触板</span><b id="armorContacts">—</b>
+    <small>全程前哨与基地 · 由仿真姿态和包围盒估算，连续接触计一次</small>
+  </div>
+  <div id="armorEvents" aria-label="仿真秒与板号"></div>
+  <p>点击近似叠加的靶圈，每帧每板计 10 练习分。点击不计入回放触板，也不影响飞行。</p>
+</dialog>
+<dialog id="lens"><button type="button" class="close" aria-label="关闭">×</button><h2 id="lensLabel"></h2><canvas id="enlarged" role="img" aria-label="传感器抽帧" hidden></canvas><p id="lensInfo"></p></dialog>
+<script type="module" src="./app.js"></script>
+</body></html>
