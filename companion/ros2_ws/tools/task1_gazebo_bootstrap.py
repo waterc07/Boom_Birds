@@ -9,12 +9,19 @@ import re
 import subprocess
 import time
 
+from gazebo_airframe import runConfig
+
 
 class GazeboTask1Px4:
     def __init__(self, runDirectory, binary):
         from pymavlink import mavutil
 
         self.runDirectory = Path(runDirectory).resolve(strict=True)
+        self.geometry = runConfig(self.runDirectory)
+        self.aircraft = self.geometry["aircraft_name"]
+        self.hoverThrottle = float(self.geometry.get("hover_throttle", .55))
+        if not 0. < self.hoverThrottle < 1.:
+            raise ValueError("invalid Gazebo hover throttle")
         self.binary = Path(binary).resolve(strict=True)
         self.pid = int((self.runDirectory / "px4.pid").read_text())
         self.partition = (self.runDirectory / "partition").read_text().strip()
@@ -37,7 +44,7 @@ class GazeboTask1Px4:
                 and ("GZ_PARTITION=" + self.partition).encode() in env
                 and b"GZ_IP=127.0.0.1" in env
                 and b"PX4_GZ_STANDALONE=1" in env
-                and b"PX4_GZ_MODEL_NAME=aircraft_340g" in env):
+                and ("PX4_GZ_MODEL_NAME=" + self.aircraft).encode() in env):
             raise RuntimeError("Task 1 requires the isolated Gazebo PX4 SITL instance")
 
     def command(self, module, *args):
@@ -96,7 +103,7 @@ class ImuTakeoff:
         self.node = Node()
         if not self.node.subscribe(Clock, "/world/rmuc2027_arena/clock", self.onClock):
             raise RuntimeError("Gazebo clock unavailable")
-        if not self.node.subscribe(LaserScan, "/aircraft_340g/down_range", self.onRange):
+        if not self.node.subscribe(LaserScan, f"/{px4.aircraft}/down_range", self.onRange):
             raise RuntimeError("Gazebo ToF unavailable")
 
     def onClock(self, msg):
@@ -209,6 +216,8 @@ class ImuTakeoff:
                 thrust = bounded(.55 + .14*(climb - speed), .48, .60)
             else:
                 thrust = .40 if self.simTime < groundPhaseUntil else .585
+            # 原 340 g 起步曲线按所选机型的悬停油门同比缩放。
+            thrust = min(1., thrust * self.px4.hoverThrottle / .55)
             self.px4.attitude(self.level, thrust)
             if self.simTime >= nextStatus:
                 nextStatus = self.simTime + .10

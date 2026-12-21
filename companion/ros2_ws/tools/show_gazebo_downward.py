@@ -13,18 +13,20 @@ import cv2
 import numpy as np
 import yaml
 
+from gazebo_airframe import runConfig, TEMPLATE
+
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 
 class TrackingPreview:
-    def __init__(self):
+    def __init__(self, runDirectory=None):
         for name in ("boom_birds_sensing", "boom_birds_control"):
             sys.path.insert(0, str(SRC / name))
         from boom_birds_sensing.platform_feature_track import BoardFeatureTrack
         from boom_birds_sensing.platform_observation import BoardDetector
 
         sim = SRC / "boom_birds_sim/config"
-        geometry = yaml.safe_load((sim / "aircraft_340g.yaml").read_text())
+        geometry = runConfig(runDirectory) if runDirectory else yaml.safe_load(TEMPLATE.read_text())
         profile = yaml.safe_load((sim / "platform_landing_70mm_test.yaml").read_text())
         fx, fy, cx, cy = geometry["downward"]["intrinsics"]
         profile["camera"]["K"] = [[fx, 0., cx], [0., fy, cy], [0., 0., 1.]]
@@ -139,7 +141,8 @@ class TrajectoryPreview:
         self.runDirectory = runDirectory
         self.reference = self.stream = self.route = None
         self.pending = None
-        if not node.subscribe(Pose, "/model/aircraft_340g/pose", self.receiveTruth):
+        aircraft = runConfig(runDirectory)["aircraft_name"]
+        if not node.subscribe(Pose, f"/model/{aircraft}/pose", self.receiveTruth):
             raise RuntimeError("could not subscribe to Gazebo model truth")
 
     def receiveTruth(self, pose):
@@ -257,6 +260,7 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
     from gz.msgs10 import image_pb2
     from gz.transport13 import Node
 
+    aircraft = runConfig(runDirectory)["aircraft_name"]
     node = Node()
     fronts = {side: FrontPreview() for side in ("left", "right")} if stereo else {}
     latest, rendered, stamps = {}, {}, {}
@@ -277,7 +281,7 @@ def showLive(runDirectory, preview, stereo=False, trajectory=False):
         return onImage
 
     for side in ("downward", *fronts):
-        if not node.subscribe(image_pb2.Image, f"/aircraft_340g/{side}/image", receive(side)):
+        if not node.subscribe(image_pb2.Image, f"/{aircraft}/{side}/image", receive(side)):
             raise RuntimeError(f"could not subscribe to Gazebo {side} camera")
     publisher = node.advertise("/boom_birds/gui/flight_instruments", image_pb2.Image)
     position = TrajectoryPreview(runDirectory, node) if trajectory else None
@@ -333,7 +337,7 @@ def main():
         parser.error("provide a Gazebo run directory or --image and --out")
     else:
         cv2.setNumThreads(1)
-        showLive(args.run_directory.resolve(strict=True), TrackingPreview(), args.stereo, args.trajectory)
+        showLive(args.run_directory.resolve(strict=True), TrackingPreview(args.run_directory), args.stereo, args.trajectory)
 
 
 if __name__ == "__main__":

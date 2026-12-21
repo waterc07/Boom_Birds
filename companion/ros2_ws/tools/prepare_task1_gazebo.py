@@ -16,7 +16,7 @@ import yaml
 
 import run_aircraft_motor_sitl as sim
 from gazebo_task_options import TASK_PROFILES, addTaskOption
-from rmuc2027_visuals import compactTerrainVisuals
+from rmuc2027_visuals import prepareTerrainVisuals
 
 LOOPBACK_DDS = """<?xml version="1.0" encoding="UTF-8" ?>
 <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
@@ -44,9 +44,9 @@ LOOPBACK_DDS = """<?xml version="1.0" encoding="UTF-8" ?>
 </profiles>
 """
 
-def enableAircraftFollow():
+def enableAircraftFollow(aircraft):
     topic = ["gz", "topic", "-t", "/gui/track", "-m", "gz.msgs.CameraTrack", "-p"]
-    command = (f'track_mode: FOLLOW follow_target {{name: "{sim.AIRCRAFT}"}} '
+    command = (f'track_mode: FOLLOW follow_target {{name: "{aircraft}"}} '
                'follow_offset {x: -2.6 y: -0.9 z: 1.9} follow_pgain: 0.16 track_pgain: 0.16')
     for _ in range(3):
         try:
@@ -54,7 +54,7 @@ def enableAircraftFollow():
             status = subprocess.check_output(
                 ["gz", "topic", "-e", "-n", "1", "-t", "/gui/currently_tracked"],
                 text=True, timeout=3)
-            if f'name: "{sim.AIRCRAFT}"' in status and "track_mode: FOLLOW" in status:
+            if f'name: "{aircraft}"' in status and "track_mode: FOLLOW" in status:
                 return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             continue
@@ -63,7 +63,7 @@ def enableAircraftFollow():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets", required=True, type=Path)
+    sim.addAirframeOptions(parser)
     parser.add_argument("--terrain", type=Path, help="use a pad collision crop STL for comparison")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--px4", type=Path, default=Path.home() / "workspace/PX4-Autopilot")
@@ -77,7 +77,8 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     px = args.px4.resolve(strict=True)
     build = px / "build/px4_sitl_default"
-    assets = args.assets.resolve(strict=True)
+    assets, modelPath, config = sim.loadAirframe(args)
+    aircraft = config["aircraft_name"]
     dds = out / "local-dds.xml"
     ddsXml = LOOPBACK_DDS
     if profile != "1":
@@ -85,9 +86,8 @@ def main():
                                 "<transport_id>task2_camera_shm</transport_id></userTransports>")
     dds.write_text(ddsXml)
     os.environ.update(FASTDDS_DEFAULT_PROFILES_FILE=str(dds), FASTRTPS_DEFAULT_PROFILES_FILE=str(dds))
-    config=yaml.safe_load((sim.SIM/'config/aircraft_340g.yaml').read_text())
     config['stereo']['rate_hz'] = 15 if profile != '1' else 2
-    curve=sim.ThrustCurve(assets/'models/aircraft_340g_collision/motor_thrust.yaml')
+    curve=sim.ThrustCurve(modelPath/'motor_thrust.yaml')
     model,params=sim.buildModel(px,assets,curve,config)
     for resource in ('magnetometer_sensor','air_pressure_sensor','navsat_sensor'):
         body=model.find('link')
@@ -120,7 +120,7 @@ def main():
     if args.terrain is None:
         terrainDir = sim.SIM / "assets/rmuc2027/models/rmuc2027_terrain"
         padXY = config["scenes"]["rmuc2027"]["landing_deck"]["pose"][:2]
-        compactTerrainVisuals(terrainDir, world, out, padXY)
+        prepareTerrainVisuals(terrainDir, world, out, padXY)
     else:
         world.remove(world.find('include'))
         terrain=sim.put(world,'model',name='terrain_crop')
@@ -150,8 +150,9 @@ def main():
         for key, value in (("publish_model_pose", "true"), ("publish_link_pose", "false"),
                            ("update_frequency", "20")):
             sim.put(truth, key, value)
+    sim.exportModel(out, model, config)
     worldName=sim.writeWorld(out/'base.sdf',out/'world.sdf',model,scene)
-    bridgeRows=[row for row in sim.bridgeConfig(worldName) if row["ros_topic_name"] != "/boom_birds/downward/image"]
+    bridgeRows=[row for row in sim.bridgeConfig(worldName, aircraft) if row["ros_topic_name"] != "/boom_birds/downward/image"]
     (out/'bridge.yaml').write_text(yaml.safe_dump(bridgeRows,sort_keys=False))
     mavrosConfig=yaml.safe_load((sim.WS/'src/boom_birds_bringup/config/mavros.yaml').read_text())
     mavrosConfig['/**']['ros__parameters']['plugin_allowlist'].append('param')
@@ -191,7 +192,7 @@ def main():
         ROS_DOMAIN_ID=str(args.ros_domain),ROS_AUTOMATIC_DISCOVERY_RANGE='SYSTEM_DEFAULT',RMW_IMPLEMENTATION='rmw_fastrtps_cpp',
         GZ_SIM_SERVER_CONFIG_PATH=str(px/'src/modules/simulation/gz_bridge/server.config'),
         GZ_SIM_SYSTEM_PLUGIN_PATH=str(build/'src/modules/simulation/gz_plugins'),
-        PX4_GZ_STANDALONE='1',PX4_GZ_WORLD=worldName,PX4_GZ_MODEL_NAME=sim.AIRCRAFT,PX4_SYS_AUTOSTART='4001',
+        PX4_GZ_STANDALONE='1',PX4_GZ_WORLD=worldName,PX4_GZ_MODEL_NAME=aircraft,PX4_SYS_AUTOSTART='4001',
         PX4_SIM_MODEL='gz_x500',HEADLESS='1',GALLIUM_DRIVER='llvmpipe',LIBGL_ALWAYS_SOFTWARE='1',LP_NUM_THREADS='5',QT_QPA_PLATFORM='xcb',
         **{f'PX4_PARAM_{key}':str(val) for key,val in params.items()})
     (out/'partition').write_text(os.environ['GZ_PARTITION'])
@@ -199,14 +200,14 @@ def main():
     from gz.msgs10.laserscan_pb2 import LaserScan
     from pymavlink import mavutil
     node=Node()
-    relay=sim.ThrustRelay(node,curve)
-    rangeRelay=sim.DownRangeRelay(node,config['flow_ranging_module']['rangefinder']['limits_m'])
+    relay=sim.ThrustRelay(node,curve,aircraft)
+    rangeRelay=sim.DownRangeRelay(node,config['flow_ranging_module']['rangefinder']['limits_m'],aircraft)
     link=mavutil.mavlink_connection('udpout:127.0.0.1:18571',source_system=255,source_component=190)
     scan = [math.nan, 0., 0., 0., 0]
     def onRange(msg):
         if msg.ranges:
             scan[:]=[msg.ranges[0],msg.range_min,msg.range_max,time.monotonic(),scan[4]+1]
-    node.subscribe(LaserScan,'/aircraft_340g/down_range',onRange)
+    node.subscribe(LaserScan,sim.sensorTopic(aircraft, 'down_range'),onRange)
     sent=0
     with ExitStack() as stack:
         processes=[]
@@ -231,8 +232,8 @@ def main():
         if scan[4] < 12:
             raise RuntimeError("Gazebo sensors did not start")
         if profile == "3" and not args.hide_camera:
-            following = enableAircraftFollow()
-            print(f"Gazebo camera follow {sim.AIRCRAFT}: {following}", flush=True)
+            following = enableAircraftFollow(aircraft)
+            print(f"Gazebo camera follow {aircraft}: {following}", flush=True)
         autopilot=start([str(build/'bin/px4'),str(build/'etc'),'-d','-i','1'],'px4')
         processes.append(autopilot)
         bridgeProcess = start(['/opt/ros/jazzy/lib/ros_gz_bridge/parameter_bridge','--ros-args','-p',f'config_file:={out}/bridge.yaml'],'bridge')

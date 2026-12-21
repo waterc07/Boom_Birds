@@ -53,7 +53,7 @@ def profiles(px4, continuousDescent, taskNumber, *, baseTurnCheck=False):
     velocityFile = px4.runDirectory / "task1-velocity.yaml"
     velocityFile.write_text(yaml.safe_dump(velocity))
     camera = yaml.safe_load((SRC / "boom_birds_sim/config/platform_landing_70mm_test.yaml").read_text())
-    geometry = yaml.safe_load((SRC / "boom_birds_sim/config/aircraft_340g.yaml").read_text())
+    geometry = px4.geometry
     fx, fy, cx, cy = geometry["downward"]["intrinsics"]
     camera["camera"]["K"] = [[fx, 0., cx], [0., fy, cy], [0., 0., 1.]]
     for index in range(3):
@@ -405,7 +405,7 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
 
     # The camera relay shares the task process, avoiding large UDP image fragments across DDS.
     frames = deque(maxlen=12)
-    if not bootstrap.node.subscribe(GazeboImage, "/aircraft_340g/downward/image", frames.append):
+    if not bootstrap.node.subscribe(GazeboImage, f"/{px4.aircraft}/downward/image", frames.append):
         raise RuntimeError("could not subscribe to the native downward camera")
     cameraPublisher = probe.create_publisher(Image, "/boom_birds/downward/image", qos_profile_sensor_data)
     lastFrame = None
@@ -413,7 +413,7 @@ def runLanding(px4, bootstrap, continuousDescent, decodeLossHeight, taskNumber, 
     lastRange = None
     from gz.msgs10.laserscan_pb2 import LaserScan
     ranges = deque(maxlen=1)
-    if not bootstrap.node.subscribe(LaserScan, "/aircraft_340g/down_range", ranges.append):
+    if not bootstrap.node.subscribe(LaserScan, f"/{px4.aircraft}/down_range", ranges.append):
         raise RuntimeError("could not subscribe to the native ToF")
     removeSubscription(mission, "/boom_birds/platform/range")
 
