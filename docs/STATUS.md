@@ -1,6 +1,6 @@
 # 当前状态与下一步
 
-更新：2026-12-19。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+更新：2026-12-21。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
 
 12-19 WSL 主安装与独立 runtime 均通过双目 VIO 合成回放，脱机回归 14 组全通过。见[12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio)。
 
@@ -26,6 +26,10 @@
 
 ## RMUC2027 仿真执行顺序
 
+12-20 [Gazebo 四板东线](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-gazebo-四板东线)按 PX4 电机顺序，从 P01 起降。运动中只停 VIO，保留前视。12-21 共用入口已移除东侧台阶坐标限位。未在本批闭环测试同时断图、其他三机位或实机。
+
+12-20 切换到 V212.12 铝件板总装。Gazebo 和 27UC 实时 SIH 默认 175 g，均匀体密度，旧模型用 `--airframe 340g`。模型、传感器位置和 SIH 平面接触的限制见[机体说明](../companion/ros2_ws/src/boom_birds_sim/README.md#二代铝件板-175-g-机体)。下文 340 g 台架及旧任务数据只对应原机体。
+
 11-23 Task 3 在原 27UC 场地完成一圈、红方基地逆时针掉头、回库找 Tag 和接地解除武装。基地掉头真值为 176.6°。回库后缓升找回 Tag，最终距板心约 0.011 m。仿真巡航目标 5.0 m/s，真值峰值 3.70 m/s。任务报 COMPLETE，退出清理阶段进程返回 134。见[绕场记录](history/STATUS_2026-11.md#2026-11-23-task-3-一圈基地和回库)。
 
 11-24 同一路线复测完成并录制全程。Task 3 在 130.36 仿真秒确认接地和解除武装，任务退出码 0。见[录像记录](history/STATUS_2026-11.md#2026-11-24-27uc-一圈全程录像)。
@@ -40,7 +44,7 @@ A0/A1 感知运行、完整采集及暂停／回跳拒绝已通过；原 CAD 的
 
 340 g 机体已在简单 Gazebo 场景接入 PX4 SITL。四路 55% 未解锁电机测试均匹配编号及旋向；独立约束台架实测合力 3.334 N。空地场景已回读三相机、CameraInfo、下视测距、/clock 和 MAVROS IMU。底部 MTF-02P 的仿真光流已到 PX4 `sensor_optical_flow`，ToF 经 Gazebo 桥接到 ROS。同一配置切 RMUC2027 后，离屏运行未在验证窗口取得三路图像，WSLg 前台运行在 Ogre2/Gallium 崩溃。起飞悬停、项目 FRD IMU 适配与导航尚未运行。见[动力联调](history/STATUS_2026-11.md#2026-11-20-340-g-机体动力联调)与[传感器配置验证](history/STATUS_2026-11.md#2026-11-21-340-g-机体传感器配置)。原停机板的仿真 ToF 盲区已修正。当次静止时 ToF 无效，关闭气压计且无外部高度辅助的本地估计模式未建立起步高度。见[停机板起步验证](history/STATUS_2026-11.md#2026-11-21-rmuc2027-原停机板测距盲区)。
 
-Task 1 已恢复完整 27UC 场地。Gazebo 入口取消任务总时限和阶段截止，Tag 下降按仿真时钟推进。完整地图保留 34 段原碰撞网格，7 组高面数显示网格运行时减面。使用原停机板，约 0.16 m 交接，近地慢降 0.20 m/s。完整地图已完成接地及解除武装。见[完整 27UC 复测](history/STATUS_2026-11.md#2026-11-21-task-1-回到完整-27uc-场地)。
+Task 1 已恢复完整 27UC 场地。Gazebo 入口取消任务总时限和阶段截止，Tag 下降按仿真时钟推进。新生成的完整地图使用[动态场地](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-动态场地)。使用原停机板，约 0.16 m 交接，近地慢降 0.20 m/s。11-21 原材质场景已完成接地及解除武装。见[完整 27UC 复测](history/STATUS_2026-11.md#2026-11-21-task-1-回到完整-27uc-场地)。
 
 340 g 跨格板联调场景的出生点位于正 XY 停靠台。机头与方形停机板边缘平行，世界偏航角 +135°。启动场景加 300 mm 跨格板，局部碰撞台架四脚接触通过。板面已放项目 A4 ID 7 标记。0.25、0.50、0.80 m 下视均能解码，0.50 m 正视样本的项目 PnP 拒绝。全图渲染与飞行尚未复验。见[出生点验证](history/STATUS_2026-11.md#rmuc2027-正-xy-停靠台出生点)。
 
@@ -72,6 +76,20 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 任务 1 PX4 本地估计首飞 | [D-090](DECISIONS.md#d-090任务-1-支持-px4-本地估计起降) 的垂直速度起步与下视 Tag／特征降落。`land` 支持遥控悬停预发送和 [D-091](DECISIONS.md#d-091任务-1-land-接管前重建参考) 的接管前参考重建 | 仓库 launch 默认关闭 `px4_local_feedback` 与 `airborne_landing`。经授权的任务 1 配置可使用本地估计，`land` 由脚本显式选择并禁止发送解锁 | 11-06 `test1_takeoff_land.sh` 选用 `candidates/task1-land-reset-20261106-01`，叠加 `fast-start-20261105-01`。飞控末次参数回读 `EKF2_EV_CTRL=0`，时效系数 2.2。正式 `current`／`hardware/current-vio` 保留原入口。状态发布和开会话顺序修复待部署 | PARTIAL。Pi 配置检查与 launch 静态构造通过。11-19 本机 [SIH 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih)通过。已有短时离地，`fly` 完整 0.8 m 起降与 `land` Offboard 交接均未验收。`hardware_verified=false`，现场许可仅任务 1。见[本地估计候选](history/STATUS_2026-11.md#2026-11-06-任务-1-px4-本地估计候选)与[接管前重置](history/STATUS_2026-11.md#2026-11-06-任务-1-land-接管前参考重置) |
 | [原地悬停](../companion/ros2_ws/src/boom_birds_sim/README.md#原地悬停) | 复用任务 1，原地保持 1 s 后降落 | 仅 Gazebo 显式选择 `hover`，默认仍为任务 1 | 不涉及 | 12-14 两包构建及场景生成通过，SDF 校验通过（10 条 `gz_frame_id` 警告），241 项分组回归通过，完整 SITL 未运行 |
 | 前视装甲板撞击（历史） | 12-14 已移除，见 [D-096](DECISIONS.md#d-096停用-task-4保留仿真原地悬停)。见 [12-01 版本记录](#2026-12-01-task-4-改为装甲板撞击) | [27UC Gazebo Task 4](../companion/ros2_ws/src/boom_birds_sim/README.md#task-4-27uc-基地前装甲板撞击)。[实机入口](../companion/ros2_ws/src/boom_birds_bringup/README.md#前视装甲板撞击)仅 dry-run，当前模板未通过准入 | 未部署 | 12-01 版本有[离线回归记录](#2026-12-01-task-4-改为装甲板撞击)，SITL 和实机均 NOT RUN。旧版定距悬停试跑见 [11-30 记录](#2026-11-30-task-4-gazebo-sitl-复跑) |
+| [空地测试](../companion/ros2_ws/tools/rmuc2027_station/README.md#空地测试)及雷达板 | 任意起降点、静态训练板、七点识别、预演和 PX4 SITL | 空地独立入口，UC 双板默认关 | 仅本机仿真，机载适配器需实测板位，未部署 | [闭环与限制](history/STATUS_2026-12.md#2026-12-21-雷达板与空地)，未实飞 |
+| [27UC 盲检索及绕行重试](../companion/ros2_ws/tools/rmuc2027_station/README.md#全场盲检索) | 光流和测距稳机，转向搜索固定边缘和标线。两个视角的盲解一致后选地图复核方向。A* 和 EGO 同一受阻事件最多三次 | 航点绕行默认重试。清先验需单独设 `BB_GLOBAL_INDEX` 并指定 VIO 注入 | 12-21 仅 Gazebo 航点试验，未部署 | [主动搜索 369/400，175 g 限时 8/8](history/STATUS_2026-12.md#2026-12-21-无先验转向搜索) · [原盲测与规划失败注入](history/STATUS_2026-12.md#2026-12-21-全场盲检索与绕行重试)，实飞未验收 |
+| [27UC 共用导航](../companion/ros2_ws/tools/rmuc2027_station/README.md#共用导航入口) | 单目、光流、测距、TMF 和 PX4 姿态导引 | 网页航点已切换，机载端显式调用，正式 launch 未变 | 12-21 未部署、未连接设备 | [脱机与 175 g 闭环](history/STATUS_2026-12.md#2026-12-21-共用导航)，未实飞 |
+| [网页飞行台](../companion/ros2_ws/tools/rmuc2027_station/README.md) | 新地形与独显左目、自定义 1–3 箱、TMF8829 双模式、双阵营观测航线、EGO 绕行中断流和回库 | 仅本机 175 g SITL，默认蓝方 32×32 | 未部署 | [双模式与双阵营](history/STATUS_2026-12.md#2026-12-21-tmf8829-双模式与双阵营航线) 东线两档各 3/3 在 30 s 内通过。带箱观测复测回库，两条均超时。[东线时序与场边测高](history/STATUS_2026-12.md#2026-12-20-东线时序与场边测高)，东线 4/4 在 30 s 内通过。[非接触观测和六点复测](history/STATUS_2026-12.md#2026-12-21-六点遥测和非接触观测)，六点 6/6 回库，30 s 内 0/6。[单目实时观测](history/STATUS_2026-12.md#2026-12-21-单目实时观测和返航-vio) 三批 11/12 在 30 s 内回库，含框选复核 10/12，完整返航 VIO 77.54%。[旧近距四架](history/STATUS_2026-12.md#2026-12-21-近距观测与折返断流)观测己方，红方 0/4。[蓝方 P01 新批](history/STATUS_2026-12.md#2026-12-21-蓝方起飞与红方观测)红方观测、重定位与回库 4/4，回库上锁 4/4，双时钟 30 s 内 0/4。 [前视与下视同帧叠加](history/STATUS_2026-12.md#2026-12-21-飞行台同帧显示)已验证回放。 |
+| [27UC Gazebo 四板东线](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-gazebo-四板东线) | 175 g，0.8 m 悬停、单目重定位和 P01 回库 | 独立 SITL，Gazebo 动力学、外部图像仿真 | 未部署 | [东线 12/12 离地至自动上锁 ≤ 30 s](history/STATUS_2026-12.md#2026-12-20-27uc-gazebo-四板东线)，CAD 均为 SLIGHT |
+| [二代铝件板 175 g 机体](../companion/ros2_ws/src/boom_birds_sim/README.md#二代铝件板-175-g-机体) | STEP 重算惯量、碰撞、机臂和传感器 | Gazebo 和实时 SIH 默认 175 g | 未部署 | [Gazebo 静置、SIH 断图回库 8/8](history/STATUS_2026-12.md#2026-12-20-二代铝件板-175-g-机体)，动力及光心未实测 |
+| [27UC 制动与并行重定位](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-制动与并行重定位) | 光流接管、双视角复核和 VIO 重启 | 独立工具，默认 175 g | 未部署 | [旧 340 g 断图 12/12，东线仅停 VIO 6/6](history/STATUS_2026-12.md#2026-12-20-27uc-制动与并行重定位)，断图东线返航 VIO 85.6% |
+| [27UC 实时闭环](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-实时闭环) | 连续时钟 SIH、前视单目惯导、下视 LK 和测距、地标复核和 Tag 落库 | 独立工具，默认 175 g | 未部署 | [旧 340 g 主组 9/9，追加东线 3/3，返航 VIO 90.0%](history/STATUS_2026-12.md#2026-12-20-27uc-340-g-实时闭环)，仅限仿真 |
+| [27UC 运动中断流与闭环回库](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-运动中断流与闭环回库) | PX4 SIH、单目惯导、下视光流测距、转向复核和 Tag 降落 | 独立工具，原飞行入口不变 | 未部署 | [9 次运动中断流和 1 次双失效](history/STATUS_2026-12.md#2026-12-20-27uc-运动中断流与闭环回库)，仅限仿真 |
+| [27UC 连续定位与回库](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-连续定位与回库) | 单目 OpenVINS、CAD 标线和棱边配准、失效重置与回库门控 | 离线工具，原飞行入口不变 | 未部署 | [换胶轨迹与中断测试](history/STATUS_2026-12.md#2026-12-20-27uc-换胶连续定位与重置)，未验证实机或闭环降落 |
+| [27UC 单目场地定位](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-场馆与前视单目) | 可生成场馆、中线前视单目与独立 OpenVINS 参数，支持离线单帧检索与复核 | 显式工具，原双目任务不变 | 未部署 | [静态机位与独立合成回放](history/STATUS_2026-12.md#2026-12-20-27uc-单目场地定位)，实机闭环未验收 |
+| [175 g 多相机独显渲染](../companion/ros2_ws/src/boom_birds_sim/README.md#175-g-多相机独显渲染) | WSLg D3D12，三路 640×480 20 Hz、光流、测距和惯性等传感器 | 175 g 完整场地在本机启动时自动选择，默认单独导出仍为 Ogre2 | 不涉及 | [带窗口 60 s 约 0.995×，无窗口 35 s 约 0.997×](history/STATUS_2026-12.md#2026-12-20-175-g-多相机独显渲染)，PX4 静置，未复测飞行闭环 |
+| [27UC 动态场地](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-动态场地) | 前哨站装甲、基地飞镖靶和共轴能量机关随仿真时钟运动 | 新生成的完整任务场地和机体 `--scene rmuc2027`，网页新建航点任务已切换，旧 E/F 复飞保留原场景 | 不涉及 | [421 s 位姿核对和机载相机测试](history/STATUS_2026-12.md#2026-12-20-27uc-动态场地)，旧 llvmpipe 结果见记录 |
+| [27UC 地胶](../companion/ros2_ws/src/boom_birds_sim/README.md#27uc-地胶) | 按世界坐标采样深浅 PVC，碰撞不变 | 任务 1～3、hover 的完整场地和两种机体的 `--scene rmuc2027`，独立感知诊断保留原 CAD | 不涉及 | [12-20 固定相机渲染](history/STATUS_2026-12.md#2026-12-20-27uc-地胶)通过，连续单目回放见上表，未复测闭环飞行 |
 | RMUC2027 Gazebo 场地 | 地图、受控前台 session、可选纹理模型、双目模拟档与输入／真值分离；未接导航执行 | 独立安装＋显式 session／私有 DDS；旧 capture 兼容，实机入口不变 | 未部署 | PARTIAL：A0/A1 原检查通过；GPU 前台复测有缺样及内存压力。原 CAD／纹理场景的脱机 VIO 通过，深度均失败；EGO 未运行，PX4 已做未解锁接口对照，见[本节](#rmuc2027-仿真执行顺序) |
 | 双目跟踪几何候选 | 时间跟踪后对左右同 ID 做标定极线检查，2 px 等效误差，拒绝不兼容配置；单目轨迹与后端门限不变 | OpenVINS 默认 false；configured／balanced 不自动开启；三个 Tag launch 的 basic 档显式开启 | 未部署；10-31 Pi 上电（热点）在独立目录 candidates/arm-native-20261031-01 完成原生构建、整包回放与目标速率 ROS，飞控未上电；current／current-vio 未变；本机 aarch64 交叉构建三包与 11 项 CTest 通过（qemu） | WSL 两份完整直接回放无 not-ready；最大视觉年龄历史 0.4124 s、手持 0.3271 s。完整 ROS 回放处理 1773／1504 对，退出 0；619 pytest、11 CTest、几何 ASan/UBSan 通过。本机 aarch64 交叉构建通过；两份录包 qemu 完整直接回放退出 0、候选开启 0 not-ready、最大年龄 0.4124／0.2950 s；同平台历史轨迹差最大 1.2326 m、跨架构开启候选差 1.6034 m，均无真值，定位无退化未验收；候选补丁已重生成并通过隔离还原／应用比对（版本可复现 PASS）；目标速率 ROS 仍 NOT VALIDATED（短窗口对照显示 DDS 配置是主因之一；完整 1504 对仅 1420 帧进入估计器且仅 8 次视觉更新，原因未完全定位）；Pi 原生：3 包构建＋11/11 CTest、四轮整包直接回放退出 0（候选开启 0 not-ready、0.4124／0.2950 s）、目标速率 ROS 全处理（1042／563 次更新、0 not-ready、0.211／0.407 s、滞后 P95 2.8 ms）、资源实测 ≤47.7 ℃／无降频／无积压；定位无退化与真实共载仍未验收，见[离线收口](history/STATUS_2026-10.md#2026-10-30-双目跟踪候选与离线收口)与 [ARM 记录](history/STATUS_2026-10.md#2026-10-30-双目跟踪候选-arm-交叉构建与-qemu-回放) |
 | 静止视觉更新修复 | 三角化 DEBUG 细节日志；balanced 保留 20 个长期地标，其他预算及接受门限不变 | Tag basic/balanced 使用 20；configured 沿用 YAML，独立脚本须显式设置 | 10-29 Pi 独立回放显式覆盖 20；正式入口、冻结候选及 current-vio 未切换，未做新实机采集 | WSL 指定静止窗口通过，9 CTests／28 启动配置测试通过；ARM 手持输入两轮无 not-ready、最大年龄 0.3064 s，历史静止尾段最大 0.3145 s。ARM 历史动态段仍有 6 个 not-ready、最大 0.6113 s；ROS 输送、Pi 共载／实飞未验收，见[离线修复](history/STATUS_2026-10.md#2026-10-29-静止视觉更新修复与真实输入回放)与[Pi 回放](history/STATUS_2026-10.md#2026-10-29-pi-真实录包回放与动态窗口定位) |
@@ -182,6 +200,15 @@ Pi 原生构建、完整直接回放与目标速率 ROS 已完成：早前 ARM/Q
 
 | 内容 | 记录 |
 | --- | --- |
+| 27UC 朝外视角、转头复核及随机航段断流 | [多航线 175 g 记录](history/STATUS_2026-12.md#2026-12-21-无先验转向搜索) |
+| 27UC 盲检索、清空位置与绕行重试 | [12-21 记录](history/STATUS_2026-12.md#2026-12-21-全场盲检索与绕行重试) |
+| 27UC Gazebo 四板东线 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-gazebo-四板东线) |
+| 二代铝件板 175 g 机体 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-二代铝件板-175-g-机体) |
+| 27UC 制动重定位与 30 秒计时 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-制动与并行重定位) |
+| 27UC 340 g 单目实时回库 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-340-g-实时闭环) |
+| 27UC PX4 闭环重定位与落库 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-运动中断流与闭环回库) |
+| 27UC 换胶轨迹、VIO 中断及回库 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-换胶连续定位与重置) |
+| 27UC 场馆、单帧定位与单目 VIO | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-单目场地定位) |
 | WSL 安装与双目 VIO 参数回读 | [12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio) |
 | 任务 1 空中降落交接 SIH | [11-19 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih) |
 | 任务 1 仓库收口与脱机回归 | [11-09 记录](history/STATUS_2026-11.md#2026-11-09-任务-1-仓库收口与脱机回归) |

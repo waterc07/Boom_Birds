@@ -68,6 +68,10 @@ MTF-02P 独立光流 / 测距 ────────────────�
 
 RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和安装前缀。仿真目标架构为 Gazebo 动力学＋本机 PX4 SITL，复用上述双目 VIO、深度、EGO、会话执行与 Companion 姿态控制。现有力驱动传感器台保留为感知诊断入口；完整闭环仍按阶段实现，当前阶段结果见 STATUS。运行地图已收纳到 `boom_birds_sim/assets/rmuc2027/`，目标配置在 `boom_birds_sim/config/arena/`，均未进入飞行验收。模块分工、真值隔离、时间／坐标契约与交付顺序见[仿真架构](companion/ros2_ws/src/boom_birds_sim/README.md#rmuc2027-仿真架构)。
 
+[空地测试](companion/ros2_ws/tools/rmuc2027_station/README.md#空地测试)使用独立平面世界和按任务配置的训练板。可在网页切回 27UC。
+
+27UC 网页航点任务采用[共用导航入口](companion/ros2_ws/tools/rmuc2027_station/README.md#共用导航入口)，前视单目、下视光流与测距、TMF8829 和 EGO 共用航点控制。机载数据适配器独立于现有 ROS 2 双目 launch。航点可选[己方雷达双板辅助定位](companion/ros2_ws/tools/rmuc2027_station/README.md#己方雷达双板)。Gazebo 航点断流试验可选[清空位置先验、悬停转向与全场盲检索](companion/ros2_ws/tools/rmuc2027_station/README.md#全场盲检索)。
+
 ## 工程基线
 
 `LOCKED` 为已锁定项，变更需新证据或约束冲突并追加决策；`CURRENT BASELINE` 可依据 CAD、手册或实测修订；`CANDIDATE` 未完成选型验证；`TBD` 未定义；`HISTORICAL` 不作为当前要求。

@@ -208,7 +208,7 @@ python3 -m boom_birds_sim.gazebo_session \
 
 ### 可选表面纹理诊断
 
-原 STL 的纯色表面缺少可唯一匹配的纹理。`gazebo_texture` 将视觉 STL 转为保留三角面及其顶点位置的 OBJ，按主法向投影 UV，再叠加固定 seed 的表面纹理；碰撞网格逐字节复制。它改变外观，只能建立独立的纹理诊断结果，不能替代原 CAD 场景的质量结论。原模型和默认入口保持不变。
+原 STL 的纯色表面缺少可唯一匹配的纹理。`gazebo_texture` 将视觉 STL 转为保留三角面及其顶点位置的 OBJ，按主法向投影 UV，再叠加固定 seed 的表面纹理；碰撞网格逐字节复制。它改变外观，只能建立独立的纹理诊断结果，不能替代原 CAD 场景的质量结论。感知诊断 session 默认保留原模型。
 
 在已激活的隔离安装环境中生成一次，输出必须是源模型以外的新目录：
 
@@ -242,29 +242,263 @@ bash companion/ros2_ws/tools/run_gazebo.sh baseline \
 
 启动官方 X500、PX4 daemon 和 MAVROS，观察 40 s。baseline.json 检查连接、IMU、位置消息和全程未解锁；结束时关闭本轮进程组。官方模型使用模拟 GPS，此测试不属于无 GPS 导航验收。
 
-## 340 g 机体动力联调
+## 二代铝件板 175 g 机体
 
-`companion/ros2_ws/tools/run_aircraft_motor_sitl.py` 在独立 Gazebo/PX4 SITL 会话生成 340 g 机体、四个电机关节、传感器及专用 PX4 几何。输入目录为 Windows 机体导出目录，包含 `collision-geometry.json`、`models/aircraft_340g_collision/{model.sdf,motor_thrust.yaml}` 和同级外观资源。需要 WSL 的 PyYAML、NumPy、Gazebo Transport 13 Python 绑定及现有 PX4 SITL 构建。ROS 入口使用 Jazzy 的 ros_gz_bridge 和 MAVROS。
+[Gazebo 动力入口](../../tools/run_aircraft_motor_sitl.py)、[任务场景生成](../../tools/prepare_task1_gazebo.py)、[实时 SIH](../../tools/rmuc2027_realtime.py) 和[制动重定位](../../tools/rmuc2027_braking.py) 默认读取 `~/workspace/Boom_Birds-local/bb_build/aircraft-175g-20261220-01/`。Windows 同名 `artifacts/` 目录保留输入、模型和本机启动脚本 `Start-Gazebo.cmd`。Gazebo 可用 `--assets` 指定含 `dynamics.json` 和 `models/` 的目录。SIH 的 `--model-dir` 指向其下的 `models/aircraft_175g_collision/`。
+
+- 总装 V212.12，FLU 质心原点。STEP 以 mm 导入，前、左、上对应总装 −Z、−X、+Y。365 个实体以同一体密度分配 175 g。隐藏球体未导出，两件完全重合的镜像支架只计一次。电池、相机和四个电机均计入整机。Gazebo 拆分附加 link 后扣除相应质量、一阶矩和惯量。
+- 电机中心间距 58 × 58 mm。Gazebo 使用相对质心的实际力臂和分段推力，悬停初值 0.275。PX4 SIH 采用对称等效力臂 29 mm、线性推力和完整 FRD 惯量，悬停初值 0.286885。推力、反扭矩及电机时间常数沿用旧估计。两者的 rate K 均为仿真初值。
+- 27UC 板面 z = 1.812 m，脚底相对质心 −29.8814 mm。出生留 2 mm，质心 z = 1.8438814 m。Gazebo 解算碰撞接触。SIH 限制质心高度，保留这 2 mm 几何余隙，不能验证四脚接触力。
+- 新模型贴地时，测距头离地约 5.5 mm，下视相机离地 12.75 mm。两者均低于 20 mm 近端限制。静止不要求有效测距，原任务由 IMU 起步。
+
+在仓库根生成空地场景。需要 WSL 的 PyYAML、NumPy、Gazebo Transport 13 Python 绑定和 PX4 SITL 构建。ROS 入口使用 Jazzy 的 ros_gz_bridge 和 MAVROS。
 
 ```bash
-python3 companion/ros2_ws/tools/run_aircraft_motor_sitl.py \
-  --assets /mnt/d/Users/Admin/Desktop/G-Master/Boom_Birds/artifacts/outputs/aircraft-340g-gazebo-20261120 \
-  --out /home/waterc/workspace/Boom_Birds-local/bb_build/aircraft-340g-motor-sitl-new --gui
+tool=companion/ros2_ws/tools
+python3 "$tool/run_aircraft_motor_sitl.py" --generate-only \
+  --out "$HOME/workspace/Boom_Birds-local/bb_build/aircraft-175g-$(date +%Y%m%d-%H%M%S)"
 ```
+
+把 `--generate-only` 换成 `--gui` 启动本机联调。重建输入时，用 [STEP 导入工具](../../tools/rmuc2027_step_solids.py) 读取 SolidWorks 导出的 `assembly.step` 并生成 `solids.npz`（本轮 OCP 7.9.3.1）。[模型生成器](../../tools/rmuc2027_build_aircraft175.py) 还需同一总装的 `bodies.tsv`。以下命令直接使用已归档的积分和三角网格。
+
+```bash
+assets=/mnt/d/Users/Admin/Desktop/G-Master/Boom_Birds/artifacts
+python3 companion/ros2_ws/tools/rmuc2027_build_aircraft175.py \
+  "$assets/aircraft-175g-20261220-01" "$(mktemp -d)" \
+  "$assets/outputs/aircraft-340g-gazebo-20261120/models/aircraft_340g_collision/motor_thrust.yaml"
+```
+
+### 340 g 机体动力联调
+
+四个入口显式传 `--airframe 340g` 选择旧机型。不要把旧资产目录和默认的 175 g 机型混用。历史批次的散列复跑见下文。
 
 入口连接本机 PX4 SITL instance 0，工作目录必须为新目录。按 Ctrl-C 停止本轮进程。SITL 输出先按 0～1000 归一化为油门，再按 YAML 插值为推力，最后换算成 Gazebo 电机插件的等效转速。满推力等效速度为 1000 rad/s，反扭矩与升降时间常数沿用 X500 初值。IMU、气压计、磁力计和 NavSat 也采用 X500 仿真定义。验证范围见 [11-20 动力记录](../../../../docs/history/STATUS_2026-11.md#2026-11-20-340-g-机体动力联调)。
 
-默认场景是空地，`--scene rmuc2027` 选择 RMUC2027 地图正 XY 停靠台。该档在启动时生成 300×300×12 mm 跨格板，单格净宽 142.5 mm。默认机头与停机板边缘平行，世界偏航角 +135°，朝 −X、+Y。机体重心出生坐标见 `aircraft_340g.yaml`。启动默认运行桥接和 MAVROS，ROS domain 默认 193，发现范围为本机，MAVROS 使用仿真时钟。`--no-ros` 只启动 Gazebo 和 PX4；`--generate-only` 只生成配置。每轮输出 `world.sdf`、`px4-params.json`、`bridge.yaml`、`stereo_sim.npz` 及供 FRD IMU 适配后使用的 `stereo_imu_frd.yaml`。
+默认场景是空地，`--scene rmuc2027` 选择 RMUC2027 地图正 XY 停靠台。旧 340 g 默认生成 300×300×12 mm 跨格板，单格净宽 142.5 mm。默认机头与停机板边缘平行，世界偏航角 +135°，朝 −X、+Y。本轮安装参数和出生坐标见输出目录的 `aircraft-config.yaml`。启动默认运行桥接和 MAVROS，ROS domain 默认 193，发现范围为本机，MAVROS 使用仿真时钟。`--no-ros` 只启动 Gazebo 和 PX4；`--generate-only` 只生成配置。每轮输出 `world.sdf`、`px4-params.json`、`bridge.yaml`、`stereo_sim.npz` 及供 FRD IMU 适配后使用的 `stereo_imu_frd.yaml`。
 
-安装参数来自 [aircraft_340g.yaml](config/aircraft_340g.yaml)。前视双目使用项目校正投影矩阵的半分辨率理想针孔模型，基线 67.737 mm。前视绝对光心、下视内外参及测距安装值是仿真初值。下视相机使用独立固定 link，避免 Gazebo 将它自动计入前视双目的投影基线。桥接输出 `/boom_birds/stereo/{left_raw,right_raw}` 和两路 CameraInfo、`/boom_birds/downward/image`、`/boom_birds/platform/range`、`/clock`。原生 FLU IMU 输出 `/boom_birds/sim/imu_flu` 供诊断；`/mavros/imu/data_raw` 已读到仿真时间戳，项目 FRD IMU 适配、VIO 和任务节点由后续启动编排接入。
+共用[内参与场景模板](config/aircraft_340g.yaml)。175 g 的外参和基线取自 `dynamics.json`。前视双目使用半分辨率理想针孔模型，基线 65 mm，旧版为 67.737 mm。前视绝对光心、下视内外参及测距安装值是仿真初值。下视相机使用独立固定 link，避免 Gazebo 将它自动计入前视双目的投影基线。桥接输出 `/boom_birds/stereo/{left_raw,right_raw}` 和两路 CameraInfo、`/boom_birds/downward/image`、`/boom_birds/platform/range`、`/clock`。原生 FLU IMU 输出 `/boom_birds/sim/imu_flu` 供诊断；`/mavros/imu/data_raw` 已读到仿真时间戳，项目 FRD IMU 适配、VIO 和任务节点由后续启动编排接入。
 
-RMUC2027 跨格板中心绘制 A4 AprilTag 板，使用项目印刷模板 `tag36h11 / ID 7 / 黑框 70 mm`。板面标记为视觉元素，白底和黑格从同一 SVG 生成。
+旧单板中心绘制 A4 AprilTag 板，使用项目印刷模板 `tag36h11 / ID 7 / 黑框 70 mm`。板面标记为视觉元素，白底和黑格从同一 SVG 生成。
 
 机底 MTF-02P 一体模块和独立下视相机分别安装。仿真光流使用独立的 100×100 下视画面，Gazebo 计算积分光流并送入 PX4 SITL 的 `sensor_optical_flow`。同一模块的单束 ToF 发布到 `/boom_birds/platform/range`。仿真保留近处遮挡，按 0.02–6 m 量程处理，过近返回 `-Inf`，过远返回 `+Inf`。光流与 ToF 光心是仿真初值。仿真台架与 Task 1 结果见 [停机板起步验证](../../../../docs/history/STATUS_2026-11.md#2026-11-21-rmuc2027-原停机板测距盲区)。
 
+### 175 g 多相机独显渲染
+
+[飞行器入口](../../tools/run_aircraft_motor_sitl.py)在本机实际启动 `--airframe 175g --scene rmuc2027` 时自动选择 WSLg NVIDIA。空地、340 g 和默认 `--generate-only` 沿用 Ogre2 与单束测距。显式指定 `--renderer ogre2` 可回到原传感器引擎。机体、相机内外参、ROS 话题和飞控参数不随渲染选项变化。
+
+Windows 入口为资料目录 `artifacts/outputs/rmuc2027-gpu-20261220-01/Start-175g-GPU.cmd`。双击启动 27UC 场地、Gazebo 窗口、机载传感器、PX4 SITL 实例 0、ROS 桥和 MAVROS。加 `--server` 关闭窗口，保留全部传感器。加 `--check` 只检查依赖。关闭窗口或按 Ctrl-C 停止。脚本占用 `px4-gazebo-0`，在终端打印本次输出目录，不发送解锁或起飞指令。
+
+WSL 从主工程根运行。另开终端测量时将 `run` 设为启动时打印的绝对路径。
+
+```bash
+bash "$HOME/workspace/Boom_Birds-local/bb_data/rmuc2027-gpu-20261220-01/start-175g.sh"
+python3 -Bs companion/ros2_ws/tools/check_gazebo_sensors.py "$run" \
+    --seconds 30 --out "$run/check-$(date +%H%M%S)-$$"
+```
+
+- [渲染配置](../../tools/gazebo_render.py)只传给 Gazebo 子进程。显式 `--renderer wsl-nvidia` 需要 WSLg 的 DISPLAY、NVIDIA、D3D12、Boost.Thread 1.83 和 Gazebo 8 的 Ogre 插件。无窗口也用 GLX，WSL 本机的 EGL 无窗口路径回落至 llvmpipe。自动选择尊重软件渲染环境变量。
+- 机载相机用 Ogre，窗口用 Ogre2。前左、前右和下视均为 640×480 L8、20 Hz。光流保持 100×100 RGB、50 Hz。Ogre 的地胶亮度和反光与 Ogre2 有差异，感知数据对照时记录运行目录的 `renderer.txt`。
+- Ogre 在 1×1 GPU lidar 下实测一直返回近裁剪面。改用水平和垂直各 ±0.003 rad、5×5 的内部 `down_range_grid`，只取中心射线还原 `down_range_raw`。原量程处理后仍为单束 `down_range`，盲区内为 −Inf。显式导出加速场景后，单独启动 SDF 不含 Python 测距转发。
+- [RealtimePacer](../../tools/rmuc2027_mechanism.cpp)按单调时钟对齐 1×，物理步长 2 ms，SDF 中 1.5 是短时追赶上限。暂停、仿真复位或落后超过 50 ms 时重新对时。
+- [采样工具](../../tools/check_gazebo_sensors.py)读取当前运行目录的 Gazebo 分区，输出 `samples.csv`、`result.json`、标定和最后一帧。墙钟频率包含渲染等待，仿真频率按消息时间戳计算。窗口边界可能截断首尾帧，另查三路重叠区间的时间戳和最大帧间隔。停止后检查运行目录各进程的 `*.exit`，0 表示正常退出。见[本机验证](../../../../docs/history/STATUS_2026-12.md#2026-12-20-175-g-多相机独显渲染)。
+
+### 27UC 动态场地
+
+在 WSL 主工程根运行。只启动 Gazebo，不启动 PX4、ROS 或相机。已有场景直接运行最后一条命令，`out` 指向该场景目录。
+
+```bash
+out="$HOME/workspace/Boom_Birds-local/bb_build/field-$(date +%Y%m%d-%H%M%S)-$$"
+python3 -Bs companion/ros2_ws/tools/rmuc2027_visuals.py --out "$out" --seed 2027
+gz sdf -k "$out/world.sdf"
+GZ_IP=127.0.0.1 GZ_PARTITION="field_$$" gz sim -r --gui-config "$PWD/companion/ros2_ws/src/boom_birds_sim/config/gazebo/foreground_gui.config" "$out/world.sdf"
+```
+
+生成端使用系统 Python 的 NumPy、SciPy、OpenCV，及 g++、pkg-config、gz-sim8、gz-plugin2-register。[分件脚本](../../tools/rmuc2027_field.py)读取仓库内 V1.0.0 的 STL，按连通零件和轴向位置拆分，写入独立的 `terrain-visuals/`。SDF 用绝对路径引用生成物和仓库中未拆分的静态碰撞文件。移动工程后重新生成。
+
+[关节驱动](../../tools/rmuc2027_mechanism.cpp)以 Gazebo 仿真秒计时，暂停期间不推进。生成时随机抽取旋向及变速参数，`--seed` 可复现。重开同一 SDF 沿用 `terrain-visuals/field.json` 对应的参数。运动依据《RoboMaster 2027 机甲大师超级对抗赛比赛规则手册》V1.0.0（2026-10-15）印刷页 95–97、110–111，仅用于场景运动。
+
+- 两座前哨站中部装甲同向，绕各自倾斜 1.5° 的轴转动。前 5 s 线性升至 0.8π rad/s，180 s 回到起始角停转。可用 `--stop 蓝方秒数 红方秒数` 模拟首次被击毁或对方基地护甲展开，提前停在触发角。顶部飞镖靶和塔身固定。
+- 基地靶与绿灯沿 Y 轴在 ±0.28 m 间匀速往复。默认 `--dart-speed 0.28` m/s，周期 4 s。连续往复是训练设定，不模拟发射窗口、命中或随机停靶。
+- 两面五臂共用一根轴，R 标志固定。小机关和未在激活过程中的大机关为 π/3 rad/s。默认在 180、255、330 s 模拟双方同时触发，每次持续 20 s。每段用局部时间从零计算 `a sin(ωt) + 2.090 − a`，a 在 0.780–1.045、ω 在 1.884–2.000 范围内重新抽取，角度连续。用 `--idle` 取消触发。没有接入裁判系统。
+- 地胶、标线和红蓝发光面单独保留。其余运动件按 4 mm、能量机关按 7 mm、静态目标附近按 6 mm、背景按 22 mm 网格选取原顶点。场地关闭阴影。碰撞层剔除运动件原位置的网格，用随关节运动的盒体和圆柱近似，不能据此标定命中边缘。
+- 任务和机体生成入口见[地胶](#27uc-地胶)。独立感知场景和旧网页 E/F 复飞保留原版本。新建网页航点任务的场地、左目与测距见[独显配置](../../tools/rmuc2027_station/README.md#新场地与独显)。实测范围见[验证记录](../../../../docs/history/STATUS_2026-12.md#2026-12-20-27uc-动态场地)。
+
+### 27UC 地胶
+
+`tools/prepare_task1_gazebo.py` 的完整场地（任务 1～3、`hover`）和 `tools/run_aircraft_motor_sitl.py --scene rmuc2027` 使用同一套地胶和[动态场地](#27uc-动态场地)。空地、`--terrain` 局部对照和独立感知诊断不套用这组材质。
+
+[地胶生成器](../../tools/rmuc2027_pvc.py) 使用 `python3 -s` 环境中的 NumPy、OpenCV。印花按 4 × 2 m 重复，底材、间距 2 m 的拼缝和磨损按全场生成。印花和磨损分别使用独立种子，默认均为 2027。深浅底色的线性反照率分别为 0.078、0.21。
+
+[场地生成器](../../tools/rmuc2027_visuals.py) 按 V1.0.0 网格分组选取朝上的路面、坡道和台面。OBJ 的 UV 为 `(x/32 + 0.5, y/16 + 0.5)`。地胶顶点不减面，保留原标线和碰撞。运行目录的 `terrain-visuals/` 保存 OBJ、MTL 和 4096 × 2048 PNG（128 px/m）。Ogre2 加载反照率、粗糙度和法线贴图时生成 mipmap。
+
+已有场景不会自动更新。用新目录生成，只检查场景时加 `--generate-only`。
+
+### 27UC 场馆与前视单目
+
+在主仓库根执行。输入是 Task 3 已生成的目录，含 `base.sdf`、`world.sdf` 和 `bridge.yaml`。默认双目启动入口不变。
+
+```bash
+tools=companion/ros2_ws/tools
+work=$HOME/workspace/Boom_Birds-local
+src="$work/bb_build/rmuc2027-pvc-20261220-01/task3"
+out=$(mktemp -d "$work/bb_build/venue.XXXXXXXX")
+export GZ_SIM_RESOURCE_PATH="$PWD/companion/ros2_ws/src/boom_birds_sim/assets/rmuc2027/models"
+python3 -s "$tools/rmuc2027_venue.py" --source "$src/world.sdf" --output "$out/stereo" --gain 2.3
+python3 -s "$tools/rmuc2027_mono.py" --source "$src" --output "$out/mono" --openvins
+python3 -s "$tools/rmuc2027_venue.py" --source "$out/mono/world.sdf" --output "$out/mono/venue" --gain 2.3
+gz sdf -k "$out/mono/venue/world.sdf"
+```
+
+- [场馆](../../tools/rmuc2027_venue.py)接受场地或含机体的世界文件。输出目录须不存在。网、看台、操作间、灯架、屏幕只参与渲染，原碰撞体不变。横向网片在 x=±14、y=±7.5 m，上沿 z=2.4 m。网距 `--pitch 0.05`、丝宽 `--wire 0.0025`、顶网 z=6.8 m、相对光强 `--gain`（默认 1）为仿真假设。`--no-overhead` 关闭顶网，`--seed` 改变看台布置。原地胶和模型路径须继续可读。替换印花时把 OBJ、配套 MTL 和新贴图放到同一新目录，检查 MTL 的 `map_Kd`、SDF 的网格 URI 与 PBR 路径，避免仍读到原印花。
+- [单目](../../tools/rmuc2027_mono.py)沿用左目针孔内参，光心改到机体 FLU 的 (0.071, 0, 0.0144) m。保留下视、测距、光流、IMU、机体质量和原外壳碰撞体。桥接用 `$out/mono/bridge.yaml`，图像和相机信息为 `/boom_birds/front_mono/{image_raw,camera_info}`。仿真外参见 `front_mono.yaml`。加 `--openvins` 后生成 `openvins/estimator_config.yaml` 与两份链文件，只接原生 FLU IMU `/boom_birds/sim/imu_flu`。原双目任务、实机 FRD 外参和当前 Pi 标定不能直接套用。
+- [离线定位](../../tools/rmuc2027_localize.py)输入单帧 L8 PNG 与已知场地的参考点库。按机位显式指定 `--rig mono` 或 `--rig left`，`--mode structure` 过滤靠近地胶的参考点，`--mode full` 保留地胶纹理。输出机体在场地世界系的坐标（m）和角度（°）。无解不更新位置。该工具不向飞控发消息。
+
+```bash
+data="$work/bb_data/rmuc2027-landmark-20261220-01"
+python3 -s "$tools/rmuc2027_localize.py" --map "$data/kp" \
+  --image "$data/venue/rgb/q048.png" --rig mono --mode full
+```
+
+`raw` 取首解，`fused` 合并本帧候选，`verified` 至少需要两张参考图支持融合解。`conservative` 要求首解与多参考图复核均通过，首解和融合解的水平距离 ≤0.25 m、航向差 ≤3°。各项独立返回，拒绝时对应的 `p` 为空。门槛只用于本批离线测试。使用边缘库时指定 `--map "$data/edges/map" --mode full`。下例额外输入机体原点相同、相对航向已知的两张图。独立的 `heading_check` 取三组融合结果中首对一致解（位置相差 ≤0.45 m，航向对齐后差 ≤4°）。仅供离线复核。
+
+```bash
+python3 -s "$tools/rmuc2027_localize.py" --map "$data/kp" --rig mono --mode full \
+  --image "$data/venue/rgb/q050.png" --plus45 "$data/venue/rgb/q051.png" \
+  --minus45 "$data/venue/rgb/q049.png"
+```
+
+### 27UC 连续定位与回库
+
+[样本生成](../../tools/rmuc2027_flight_samples.py)按 15 Hz 单目、300 Hz FLU IMU 采样。机库上空的已知 XYZ 和偏航用于对齐初始化状态。A 至 D 更换地胶，E 在 C 的轨迹上改用无印花恒定材质。生成器只输出位姿、文件名和 IMU，图像需另行渲染。
+
+[构图](../../tools/rmuc2027_line_map.py)按 CAD 提取结构棱边和标线。[局部配准](../../tools/rmuc2027_edge_fit.py)从 VIO 预测位姿投影可见线段，沿图像梯度法向修正 XYZ 和偏航。不存地胶关键点。离线回放沿用中线单目。175 g SIH 闭环用左镜头，FLU 平移约 [56.084, 33.329, 19.119] mm。渲染、地图和 OpenVINS 使用同一位置。图像送入 [OpenVINS](../../tools/rmuc2027_replay_mono.py) 时保留全部像素。仅用于离线分析，未接入飞行 launch。
+
+从仓库根复跑已有 C 组，输入需要本机 runtime 和前一批 ray 模块。以下命令新建目录，测试停留时双流中断。
+
+```bash
+export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+t=companion/ros2_ws/tools
+localRoot="$HOME/workspace/Boom_Birds-local"
+f="$localRoot/bb_data/rmuc2027-track-20261220-01"
+ray="$localRoot/bb_data/rmuc2027-landmark-20261220-01/ray"
+out=$(mktemp -d "$localRoot/bb_build/track-XXXXXXXX")
+m="$localRoot/bb_build/runtime"
+source /opt/ros/jazzy/setup.bash
+source "$m/install/local_setup.bash"
+python3 -sB "$t/rmuc2027_replay_mono.py" --build-from "$m" --exe "$out/replay"
+python3 -sB "$t/rmuc2027_replay_mono.py" --exe "$out/replay" \
+  --config "$f/vio/config/estimator_config.yaml" --input "$f/C" --outage 14 15 --output "$out/vio/reset"
+python3 -sB "$t/rmuc2027_track.py" --frames "$f/C" --vio "$out/vio/reset" \
+  --segments "$f/map/segments.npz" --ray-path "$ray" --output "$out/fused/reset"
+ln -s "$f/C" "$out/C"
+python3 -sB "$t/rmuc2027_track_score.py" "$out" C:reset --methods fused --out "$out/results"
+python3 -sB "$t/rmuc2027_return.py" "$out" --method fused --case reset --out "$out/check"
+```
+
+- [融合](../../tools/rmuc2027_track.py)按时间戳读取 frames.csv、各代首个内部状态和新鲜视觉位姿。去掉 `--segments` 和 `--ray-path` 得到纯 VIO 基线。新坐标系无法复核时不给位置，禁止用上一帧填补。
+- 双流间隙超过 0.5 s 后重开 OpenVINS。另有 `--reset-on-stale` 在曾经有效且视觉更新过期时重置。开关仅用于故障对照。重锁要求失效前低速、末次地图修正够近、两类边缘连续三次吻合、无 ±1° 初值给出的可信冲突解。局部搜索不能从未知位置全场找回。
+- [评分](../../tools/rmuc2027_track_score.py)独立读 poses.csv，输出 all 和 mission（t ≥ 4 s）。[回库](../../tools/rmuc2027_return.py)按重锁后连续有效样本和历史路径判断能否返回机库上空。冻结放行时的坐标系偏差，只做 20 Hz 运动学反馈及静态净空检查。未模拟下视 Tag、降落或飞控闭环。
+
+### 27UC 运动中断流与闭环回库
+
+[闭环入口](../../tools/rmuc2027_closed_loop.py)只接受本机 PX4 SIH 实例 3–8。MAVLink UDP 对端为 127.0.0.1。它用 [SIH](../../tools/rmuc2027_sih.py) 的 HIGHRES_IMU 和姿态做导航，HIL 真值只供生成传感器和评分。伴飞端给 SET_ATTITUDE_TARGET，PX4 闭合姿态和角速度环。GPS 模拟、GPS 融合和 EKF2 外部视觉、测距融合关闭。仿真步进会暂停本实例等待图像处理。
+
+- [前视](../../tools/rmuc2027_front_render.py) 640×480，10 Hz。沿用换胶批次的无印花模型、标线与结构图。新建 [OpenVINS](../../tools/rmuc2027_live_vio.py) 进程时只复制配置到本次输出目录，按 SIH 调整 IMU 噪声密度和静止检测。
+- [下视 LK](../../tools/rmuc2027_down_lk.py) 100×100，使用换胶图像、SIH 陀螺积分和 [测距](../../tools/rmuc2027_downward.py)。测距结合估计位置处 CAD 地面高程。库顶另用下视 Tag36h11 ID 7。纯色面缺少角点时光流会失效。
+- [状态机](../../tools/rmuc2027_recovery.py)在有速度、VIO 正在融合时停前视。最后有效 VIO 超过 250 ms 后制动。稳定后重开估计器，[局部搜索](../../tools/rmuc2027_relock.py)以光流推算为先验，限水平 0.58 m、高度 0.18 m、偏航 0.126 rad。转向后要第二次搜索并通过连续三帧复核。VIO 连续三次独立更新与融合速度一致才记为 vio_map。等待超时但地标、光流、测距都通过可走 map_only。两类返航均需看到下视 Tag 才进入对准和下降。abort 表示中止 SIH 子进程，不能移植为飞行处置。
+- [ULog 审计](../../tools/rmuc2027_sih_audit.py)检查模式、融合标志、解锁后的起飞、触地及自动解除武装。[评分](../../tools/rmuc2027_recovery_score.py)读取独立 CAD 碰撞检查和 ULog。机库已知起点。SIH 地面为库顶高度的无限平面，路径净空和脚柱支撑另验，不含真实碰撞响应。
+
+第一版在悬停后重开估计器。第二版在命令行加 `--restart-from-estimate`。前视恢复后先完成转向、局部搜索与配准，再由 [SeedVio](../../tools/rmuc2027_seed_vio.py) 用伴飞端估计姿态和速度初始化局部系，关闭空中零速更新。[C++ 入口](../../tools/rmuc2027_seed_vio.cpp) 调用 OpenVINS 的 `initialize_with_gt` 装载 17 维向量，位置和偏置初值为零。未读仿真真值。首帧不算视觉证据。连续三次不同的更新通过增量和速度门限后，最近接纳时间仍需在 0.25 s 内。第二版还增加回正过程和进库减速点，末段目标速度上限 0.20 m/s。两版差异不能归因于单个参数。
+
+从本机仓库根复跑第二版。需保留同级 PX4 构建、runtime、前两批地图及本批二进制。脚本检查 SHA-256，依次占用实例 6、7、8，输出目录必须不存在。正式批次三个实例并行。调度和传感器时序会导致复跑差异。
+
+```bash
+localRoot="$HOME/workspace/Boom_Birds-local"
+batch="$localRoot/bb_data/rmuc2027-recovery-20261220-01"
+bash "$batch/v2/reproduce.sh" "$localRoot/bb_data/rmuc2027-recovery-$(date +%Y%m%d)-02"
+```
+
+第一版用 `$batch/reproduce.sh`，调用批次中保存的旧版入口。第二版原始数据在 `$batch/v2/`。每次的 `events.json`、`track.csv`、`vio/epoch-*/states.jsonl`、`audit.json` 和 `root/fs/log/*/*.ulg` 保留在批次内。汇总看 `score.csv`。正式组只统计 plan.csv 中 flow=lk 的 9 次。X1 同时遮挡光流，另列。Windows 的同名 reports 目录有离线回放和日志包。
+
+### 27UC 实时闭环
+
+[实时入口](../../tools/rmuc2027_realtime.py)限定 WSL x86_64 的本机 SIH。连续运行，倍率 1。以停机板中心和规定机头方向为起点，离库前估计 PX4 航向偏置。只在本次子进程设置[机型参数](../../tools/rmuc2027_airframe175.py)，不修改飞行入口或 PX4 安装树。相机、下视 LK、测距、Tag 及闭环边界见上一节。
+
+- 运行批次传 `--sim-only --guarded --retry`。飞行器上升时和重定位后用估计姿态、速度初始化[单目 OpenVINS](../../tools/rmuc2027_realtime_vio.cpp)。初始标准差依次为姿态 0.006 rad、位置 0.05 m、速度 0.040 m/s、陀螺偏置 0.001 rad/s、加计偏置 0.015 m/s²。以上为仿真调试值。初始帧不计视觉更新。
+- [前视渲染](../../tools/rmuc2027_fast_front.py)与 OpenVINS 共用一个顺序任务，地标搜索用另一个任务。用图像采集时刻的状态检查增量，结果超过 160 ms 不再融合。控制循环跳过排队超过 10 ms 的遥测，记录 `queue_s`、`wall`、`dispatch`。沿用 3 次独立视觉更新、增量误差 <0.12 m、速度差 <0.38 m/s、最近接纳 ≤250 ms 的返航统计。
+- 测距可用时由测距定高，[局部配准](../../tools/rmuc2027_edge_fit.py)拟合倾角偏差，地图不回写高度。静稳后搜索结构和标线，东线再转 45°，其他路线转 1.55 rad，做第二视角复核。用过去 0.45 s 斜距乘俯仰、横滚修正系数后的斜率估计重启垂速。返航开始边转向边缓行。持续 0.65 s 无融合时，若地标、光流与测距仍新鲜且未进入 Tag 接管，最多补做两次初始化。
+
+### 27UC 340 g 实时闭环
+
+旧批次使用归档源码核验散列。保留同级 PX4、runtime、地图、渲染库、估计器和原始批次。复跑脚本先验散列，串行占用实例 6–8。正式采集使用独立进程并发，时序会变化。
+
+```bash
+localRoot="$HOME/workspace/Boom_Birds-local"
+batch="$localRoot/bb_data/rmuc2027-realtime-20261220-01"
+cd "$localRoot/bb_data/aircraft-175g-20261220-01/legacy"
+bash "$batch/reproduce_release.sh" "$localRoot/bb_data/rmuc2027-realtime-$(date +%Y%m%d)-02" main
+bash "$batch/reproduce_release.sh" "$localRoot/bb_data/rmuc2027-realtime-$(date +%Y%m%d)-03" east
+```
+
+本批主组在 `release/`，追加东线在 `east_release/flight/`。综合判定看 `score.csv`，按时长计的可用率看 `formal_runs.csv` 和 `formal_segments.csv`，实测倍率与周期看 `timing.csv`。上一批第二版对配准脚本有散列校验，现用 `python3 "$batch/replay_old.py" --check` 核对。将 `--check` 换成全新输出目录可在临时目录使用当时的配准版本复跑。
+
+### 27UC Gazebo 四板东线
+
+[网页飞行台](../../tools/rmuc2027_station/README.md)支持自定义航点与布障、机头方向、绕行中断流、途中回库、三维回放、传感器抽帧、航次对比和 12 个原方案的单次实时复飞。
+
+[场景生成](../../tools/run_aircraft_motor_sitl.py)加 `--scene rmuc2027` 时，175 g 默认 `--deck v1`。旧 340 g 默认 `--deck single`，沿用 300 mm 单板、ID 7。基础任务入口保持原单板。[制动工具](../../tools/rmuc2027_braking.py)省略 `--gazebo-scene` 运行 SIH，175 g 可传 `--deck single` 复跑旧板。Gazebo 分支只接受 175 g 四板。
+
+[板位](../../tools/rmuc2027_plates.py)和 [SDF 纹理](../../tools/rmuc2027_deck.py)共用 [32 枚码](../../tools/rmuc2027_plates.json)。阵列中心 ENU 为 (1.032376, 1.032376, 1.812) m。以世界 +45° 为右、+135° 为前。P01、P02、P03、P04 的右前偏移依次为 (−100, +90)、(−100, −90)、(+100, +90)、(+100, −90) mm。P01、P03 机头 +135°，另两板 −45°。单板 188 × 166 × 12 mm，净缝 12、14 mm。总宽长 388 × 346 mm，相对原 300 mm 方板单边悬出 44、23 mm。仿真按固定刚体处理，未核实支撑与归中机构。
+
+[Gazebo 闭环](../../tools/rmuc2027_gz_hover.py)按 PX4 M1 右前、M2 左后、M3 左前、M4 右后分配。175 g 横滚、俯仰 `RATE_K` 为惯量初值的 2.6 倍（0.5353、0.5230），`MC_ROLL_P` 和 `MC_PITCH_P` 均为 5.5，两轴 `RATE_I` 为 0.12。仿真补齐磁场和 GCS 心跳，悬停测试按起始航向对齐，航点任务读 PX4 本地姿态。先连续发送姿态目标再请求 Offboard 和普通解锁。电机转发在 Gazebo 接收线程进行。PX4 负责姿态环和落地判定，`COM_DISARM_LAND=1.5`。
+
+- 实际运行的 `physics.sdf` 保留 Gazebo 旋翼、刚体、接触、IMU、磁力计和气压计，去掉原生相机、光流、测距、NavSat。外部仿真按 Gazebo 位姿合成左前单目、下视图像和斜距。导航端从 PX4 取 IMU 和姿态，使用 OpenVINS、地标、LK 与测距。网页航点任务从机位先验起飞，离板后用 Tag 复核。PX4 的 `EKF2_GPS_CTRL` 和 `EKF2_RNG_CTRL` 均为 0。
+- 网页航点的[全场盲检索试验](../../tools/rmuc2027_station/README.md#全场盲检索)同时清空位置先验，单独启用。
+- `--fault-mode vio` 暂停给 OpenVINS 送帧，保留前视地标检索。东线高速档在 VIO 超过 125 ms 未更新时预制动，250 ms 确认失效。当前高速制动工具沿来向回退。网页航点任务按航段切换并复核地图，见[共用导航入口](../../tools/rmuc2027_station/README.md#共用导航入口)。
+- 返航目标固定 P01。下视只用 ID 100–107，按黑边角点做 PnP，可退到单码。主码右偏 5 mm。邻板 P02、P03、P04 分别用 110–117、120–127、130–137。每帧的 `visible_ids`、`tag_ids` 和 `tag` 依次记录解码结果、参与求解的 ID、导航是否采用。
+
+在 WSL 主工程根复跑本机快照。需保留原批次、同级 PX4 SITL、Gazebo、OpenVINS runtime、场地资产和外部渲染库。`check` 校验依赖和入口。E 组用 `release` 和实例 8，F 组用 `high` 和实例 7。末尾不指定架次则串行跑全组，输出目录须为新建。
+
+```bash
+batch="$HOME/workspace/Boom_Birds-local/bb_data/rmuc2027-vision-v1-20261220-01"
+bash "$batch/reproduce.sh" high check
+bash "$batch/reproduce.sh" high "rerun-$(date +%Y%m%d-%H%M%S)" F1
+```
+
+复跑查看 `rerun-*/score/summary.csv` 和 `rerun-*/replay.html`。单独验证悬停用 `python3 -Bs companion/ros2_ws/tools/rmuc2027_gz_hover.py --sim-only --scene "$batch/final-scene" --instance 3 --out "$batch/hover-$(date +%Y%m%d-%H%M%S)"`（需提前加载含 pymavlink 的开发环境），目标 0.8 m，保持 5 s。计时、CAD 容差和调试中止见[验证记录](../../../../docs/history/STATUS_2026-12.md#2026-12-20-27uc-gazebo-四板东线)。
+
+### 27UC 制动与并行重定位
+
+以下为 SIH 口径。[仿真入口](../../tools/rmuc2027_braking.py)默认使用二代 175 g SIH，沿用 OpenVINS、图像及 IMU 时钟。限定本机进程，参数为 `--sim-only --guarded --retry`。本节的 `--speed` 控制故障注入所在航段。长线进场限 1.38 m/s，返航上限 1.32 m/s，经原入口及库前点。下降沿用 0.17 m/s 目标斜率，离库面 18–10 cm 逐步撤去倾角指令。
+
+- `--fault-mode camera` 在 `--gap` 期间同时停前视和 VIO。重获图像后立刻提交地图搜索。若下视光流、斜距和估计速度通过检查，独立启动新一代 VIO。
+- `--fault-mode vio` 只停 VIO。制动接管后可用前视图像搜索。制动期首解只确定复核角度，第二视角仍从下视光流、测距和 IMU 推算的位置出发。地图修正按采图时刻算残差，保留计算期间的运动。
+- 继续使用结构和标线，竞争解检查后至少再转 0.44 rad。第二次全局搜索成功、连续 3 次严格局部匹配、当前代 VIO 连续 3 次视觉更新通过且仍新鲜，才允许返航。故障后 13 s 仍未通过则中止。接管阶段光流超过 420 ms 或定高超过 650 ms 未更新即中止。中止仅结束仿真实验。
+- `events.json` 中的 `search_sent` 为首次提交，第三列为采图时间。`first_view` 为首次有效全局解返回。`vio_map` 为允许返航。`flight_time.csv` 以 ULog 机体高度穿零插值求离地和接地时刻，另列 PX4 落地和自动上锁。`score.csv` 的接地误差取停止前最后一个空中样本。验收要求 CAD 为 `CLEAR`。
+
+旧单板 175 g SIH 复跑使用本机快照，`check` 只验证依赖和入口。运行名以 `rerun-` 开头，目录须不存在。轨迹在本批次同名目录，参数和脚点在 `audit/` 下。
+
+```bash
+batch="$HOME/workspace/Boom_Birds-local/bb_data/aircraft-175g-20261220-01"
+bash "$batch/reproduce.sh" check
+bash "$batch/reproduce.sh" "rerun-$(date +%Y%m%d-%H%M%S)"
+```
+
+下列命令复跑旧 340 g 批次。脚本核对 `delivery.sha256` 并逐个占用实例。输出目录须不存在。
+
+```bash
+data="$HOME/workspace/Boom_Birds-local/bb_data"
+batch="$data/rmuc2027-braking-20261220-01"
+cd "$data/aircraft-175g-20261220-01/legacy"
+bash "$batch/rerun.sh" "$data/rmuc2027-braking-$(date +%Y%m%d)-02" final
+bash "$batch/rerun.sh" "$data/rmuc2027-braking-$(date +%Y%m%d)-03" moving
+```
+
+`final` 是断图回平组，`moving` 是仅停 VIO 且延后修正组。复跑使用当次快照。对照组 `main` 为初版断图，`stop` 与 `vio` 对照首次提交时机，`final_vio` 为回平后直接写入首解。并发、调度和图像采样会改变时序，逐次结果见[验证记录](../../../../docs/history/STATUS_2026-12.md#2026-12-20-27uc-制动与并行重定位)。
+
 ### Task 1 原地起降和下视跟踪
 
-默认加载完整 27UC 场地和原停机板。场地保留原始碰撞网格。准备脚本从原始场地生成显示网格。装甲板、顶部绿灯、红蓝灯条、能量机关红蓝正面及原停机板保留原三角面。基地和前哨站本体及能量机关背面按 1 cm 网格减面，高面数背景按 2 cm 减面。前哨站竖灯条的显示网格沿各自朝向外移 12 mm。生成物写入运行目录。可加 `--terrain "$PAD_COLLISION_STL"` 做局部场景对照。准备脚本启动 Gazebo 前台、隔离的 PX4 SITL instance 1 和 ROS 桥接。Gazebo 主窗口内的下视面板显示 AprilTag 检测和 LK 跟踪。运行目录的 `flight-instruments.png` 每 5 墙钟秒更新。先安装项目 ROS 接口、PyYAML、OpenCV、Gazebo 绑定和 pymavlink，再启动两个终端。
+默认加载[动态场地](#27uc-动态场地)和原停机板。准备脚本保留停机板附近原网格，前哨站竖灯条沿各自朝向外移 12 mm。可加 `--terrain "$PAD_COLLISION_STL"` 做局部场景对照。准备脚本启动 Gazebo 前台、隔离的 PX4 SITL instance 1 和 ROS 桥接。Gazebo 主窗口内的下视面板显示 AprilTag 检测和 LK 跟踪。运行目录的 `flight-instruments.png` 每 5 墙钟秒更新。先安装项目 ROS 接口、PyYAML、OpenCV、Gazebo 绑定和 pymavlink，再启动两个终端。
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -300,13 +534,13 @@ Gazebo 主窗口同时显示三维场地、左相机、右相机及下视跟踪�
 
 ### Task 3 27UC 环线
 
-准备端及任务端均用 `--task 3`，沿用 Task 2 的本机 PX4 SITL、OpenVINS 和停机板。起飞目标为相对初始位置 0.30 m。航线由启动时冻结的航向和位置生成，按 `tools/arena_lap_gazebo.py` 中的 27UC 航点绕一圈后，从北侧进入红方基地上方，逆时针掉头，再沿北侧返回原 Tag。总计划航程约 89.0 m。直线巡航目标 5.0 m/s，速度指令上限 5.9 m/s，航段加速度上限 2.0 m/s²。规划偏航上限随巡航目标等比提高至 3.82 rad/s，PX4 SITL 偏航限速为 219°/s。短航段按停车距离限制峰值速度。直线参考领先飞控位置超过 0.4 m 时放慢航段时钟，0.65 m 时暂停推进。PX4 SITL 巡航倾角目标限制为 18°。航线用原碰撞地图检查，保持原场地材质。
+准备端及任务端均用 `--task 3`，沿用 Task 2 的本机 PX4 SITL、OpenVINS 和停机板。起飞目标为相对初始位置 0.30 m。航线由启动时冻结的航向和位置生成，按 `tools/arena_lap_gazebo.py` 中的 27UC 航点绕一圈后，从北侧进入红方基地上方，逆时针掉头，再沿北侧返回原 Tag。总计划航程约 89.0 m。直线巡航目标 5.0 m/s，速度指令上限 5.9 m/s，航段加速度上限 2.0 m/s²。规划偏航上限随巡航目标等比提高至 3.82 rad/s，PX4 SITL 偏航限速为 219°/s。短航段按停车距离限制峰值速度。直线参考领先飞控位置超过 0.4 m 时放慢航段时钟，0.65 m 时暂停推进。PX4 SITL 巡航倾角目标限制为 18°。航线用原碰撞地图检查，地面显示见 [27UC 地胶](#27uc-地胶)。
 
 PX4 在起飞悬停后先融合 VIO 高度和速度，再在 POSCTL 中接入 VIO 水平位置，确认融合后开始绕场。板外 ToF 只更新地形，末段复用原 Tag 的提前接管。到估计库位 1.2 仿真秒后仍无 Tag 时，保持水平位置并升至最多相对初始位置 0.52 m，扩大下视范围。Tag 水平修正范围为 0.75 m。记下最近通过校验的 Tag 位置和看见它时的飞机位置。回库搜索可用最近 15 仿真秒的 Tag 位置。重置后弃用旧位置，下降仍需新鲜的 Tag 和测距。实际任务状态以 `task3-integrated.jsonl` 为准。
 
 悬停、直飞、转向和返航向导阶段丢失前视视觉时，暂停航段并保持高度，用 PX4 EKF 的惯性预测刹停。制动仍检查 20° 倾角上限，速度降到 0.18 m/s 以下且倾角不超过 12° 时才推进偏航扫描。转向沿原方向扫描，直飞朝下一转向方向扫描。静止恢复最多 2.60 仿真秒，移动中丢失时最多 3.50 仿真秒。恢复还受 85° 偏航、0.12 m 高度变化和水平偏移限制。水平偏移限值为 0.20 m，移动中按初速度增加制动距离。PX4 恢复视觉时允许一次不超过 0.40 m 的水平估计修正，按修正量平移保持点。窗口内已恢复融合时，最多另等 0.35 仿真秒确认。至少两次新视觉更新且 PX4 融合连续稳定 0.16 s 后，从当前位置重算该航段。直飞恢复后保留找到特征时的航向。Tag 引导下降沿用下视和 ToF。该策略用于本机 Task 3 Gazebo。
 
-Task 3 主视角默认从机身斜后上方跟随 `aircraft_340g`。主窗口的组合面板还显示俯视轨迹、最近 30 仿真秒的 XYZ 对比及三维误差。真值由 Gazebo PosePublisher 直接提供，按仿真时间和 OpenVINS 原始状态配对。只在首个新鲜视觉样本做平移和偏航对齐。
+Task 3 主视角默认从机身斜后上方跟随本轮生成的机体。主窗口的组合面板还显示俯视轨迹、最近 30 仿真秒的 XYZ 对比及三维误差。真值由 Gazebo PosePublisher 直接提供，按仿真时间和 OpenVINS 原始状态配对。只在首个新鲜视觉样本做平移和偏航对齐。
 
 任务端可加 `--test-base-turn`，跳过绕场，直接到红方基地复现向场外的掉头。默认完整航线从朝场内的一侧掉头。
 
