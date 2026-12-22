@@ -276,6 +276,14 @@ function draw(){
     const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
     for(const d of [-145,145])line(mid,dir(mid,8/k,angle+d),cyan,2);
   }
+  if(preview&&run){
+    const home=run.frames.filter(p=>p.stage==='home');
+    ctx.beginPath();
+    for(const p of home)ctx.lineTo(x(p.x),y(p.y));
+    ctx.setLineDash([6,4]);
+    ctx.strokeStyle=gold;ctx.lineWidth=1.6;ctx.stroke();
+    ctx.setLineDash([]);
+  }
   const f=frame();
   if(f){
     ctx.beginPath();ctx.moveTo(x(start.x),y(start.y));

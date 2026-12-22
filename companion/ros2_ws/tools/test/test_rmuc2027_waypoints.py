@@ -504,3 +504,66 @@ def test_return_to_p01_hands_off_on_recent_tag(age,dist,capture):
     assert bool(m.dockCapture)==capture
     if capture:
         assert m.dockSpeed <= .42
+
+
+@pytest.mark.parametrize('clear,locked', [(True,True),(False,True),(True,False)])
+def test_blocked_rtl_from_stopped_position(clear,locked):
+    from types import SimpleNamespace
+    from rmuc2027_avoid import DetourRetry
+    m,n=launch(plan())
+    m.leg(4.,1)
+    n.pos=np.r_[.3,4.,m.cruise]
+    n.locked=locked
+    samples=[]
+    def margin(p,guard,supported):
+        samples.append(p.copy())
+        return 1. if clear or p[1]>3. else -.1
+    m.returnField=SimpleNamespace(margin=margin)
+    retry=DetourRetry('tof')
+    for t in (5.,6.,7.):
+        retry.failed(t,m,'blocked',1.)
+    assert m.rtlAt==7.
+    n.vel[0]=.4
+    tick(m,n,7.1)
+    assert not m.returning
+    n.vel[:]=0.
+    tick(m,n,7.6)
+    assert m.returning
+    if clear and locked:
+        assert m.stage=='home' and m.finalLeg and events(m,'rtl_direct')
+        np.testing.assert_allclose(samples[0][:2],n.pos[:2])
+        np.testing.assert_allclose(m.reference(7.6)[0],m.home)
+    else:
+        assert m.stage=='back_entry' and m.index==0 and events(m,'rtl_fallback')
+
+
+def test_normal_home_skips_previous_waypoints():
+    from types import SimpleNamespace
+    m,n=launch(plan())
+    m.returnField=SimpleNamespace(margin=lambda *args:1.)
+    m.leg(4.,2)
+    at_goal(m,n)
+    tick(m,n,5.)
+    tick(m,n,5.6)
+    assert m.returning and m.finalLeg and m.stage=='home'
+    assert events(m,'rtl_direct')
+
+
+def test_return_scan_holds_until_clear(monkeypatch):
+    from types import SimpleNamespace
+    from itertools import count
+    import rmuc2027_waypoints as wp
+    m,n=launch(plan())
+    m.leg(4.,1)
+    n.pos=np.r_[.3,4.,m.cruise]
+    n.vel[:]=0.
+    m.returnField=SimpleNamespace(margin=lambda *args:1.)
+    m.rtlAt=5.
+    monkeypatch.setattr(wp,'time',SimpleNamespace(monotonic=count(0.,.0002).__next__))
+    tick(m,n,5.)
+    assert not m.returning and m.reference(5.)[1]==0.
+    for i in range(1,60):
+        tick(m,n,5.+i*.01)
+        if m.returning:
+            break
+    assert m.stage=='home' and events(m,'rtl_direct')

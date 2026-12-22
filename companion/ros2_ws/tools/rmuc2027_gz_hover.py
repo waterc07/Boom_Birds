@@ -25,7 +25,7 @@ PX4 = BUILD.parents[1]
 FRAME = 'aircraft_175g'
 
 
-def physicsWorld(scene, out, boxes=(), movers=0, crossing=None):
+def physicsWorld(scene, out, boxes=(), movers=0, crossing=None, errors=None):
     tree = ET.parse(scene/'world.sdf')
     world = tree.find('world')
     model = world.find(f"model[@name='{FRAME}']")
@@ -40,6 +40,8 @@ def physicsWorld(scene, out, boxes=(), movers=0, crossing=None):
         model = prepare(world,Path(gpu),out)
     from rmuc2027_plates import orientWorld
     orientWorld(world)
+    if errors is not None:
+        errors.applyImu(model,out)
     # 机载左目由 Gazebo 渲染；下视与分区测距使用同版场地。
     for link in model.findall('link'):
         for sensor in link.findall('sensor'):
@@ -141,7 +143,9 @@ class GazeboVehicle(Vehicle):
         self.offset = None
         self.attached = False
         self.pose = None
-        self.world, self.yaw0 = physicsWorld(self.scene, Path(folder), boxes, movers, crossing)
+        from rmuc2027_sensor_errors import SensorErrors
+        self.errors = SensorErrors.configured()
+        self.world, self.yaw0 = physicsWorld(self.scene, Path(folder), boxes, movers, crossing,self.errors)
         self.frontStream = None
         self.fields = {}
         self.fieldRecords = []

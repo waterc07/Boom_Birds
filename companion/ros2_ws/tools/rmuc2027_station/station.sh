@@ -15,7 +15,9 @@ case "${1:-serve}" in
         if ours; then echo "$url"; exit 0; fi
         test -s "$batch/station-assets/arena.bin"
         # Keep wsl.exe attached. User units alone do not keep a WSL distribution alive.
-        exec systemd-run --user --wait --setenv=DISPLAY --setenv=WAYLAND_DISPLAY --unit="$unit" --collect --working-directory="$station" \
+        exec systemd-run --user --wait --setenv=DISPLAY --setenv=WAYLAND_DISPLAY \
+            --setenv="BB_SENSOR_PROFILE=${BB_SENSOR_PROFILE:-nominal}" --setenv="BB_SENSOR_SEED=${BB_SENSOR_SEED:-27}" \
+            --unit="$unit" --collect --working-directory="$station" \
             /usr/bin/python3 -Bs "$station/server.py" --batch "$batch" --port 8765
         ;;
     check)

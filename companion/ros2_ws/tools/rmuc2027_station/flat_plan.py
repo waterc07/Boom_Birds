@@ -60,7 +60,7 @@ def local(p,x,y):
     return dx*cos(a)+dy*sin(a),dy*cos(a)-dx*sin(a)
 
 
-def preview(d,returnAt=None):
+def preview(d,returnAt=None,returnPose=None):
     plan=validate(d)
     start,target,radar=plan['start'],plan['target'],plan['radar']
     if returnAt is not None:
@@ -154,8 +154,36 @@ def preview(d,returnAt=None):
             path.append(world(frames[-1]))
     else:
         path.pop()
-    for p in reversed(path):
-        leg(p,1.5,'home')
+    if returnPose is not None:
+        add(*returnPose,"home")
+
+    def clear(a,b):
+        # 在板面坐标系裁剪整条线段，避免采样点恰好跨过支架角点。
+        for panel,w in panels:
+            u,v=local(panel,*a[:2])
+            x,y=local(panel,*b[:2])
+            lo,hi=0.,1.
+            for startCoord,endCoord,bound in ((u,x,.31),(v,y,w+.22)):
+                delta=endCoord-startCoord
+                if abs(delta)<1.e-10:
+                    if abs(startCoord)>=bound:
+                        lo,hi=1.,0.
+                        break
+                else:
+                    left,right=sorted(((-bound-startCoord)/delta,(bound-startCoord)/delta))
+                    lo,hi=max(lo,left),min(hi,right)
+            if lo<=hi:
+                return False
+        return True
+
+    # path 由起飞点向外排列。每次选能直达且最靠近起点的已飞航点。
+    while path:
+        here=world(frames[-1])
+        i=next((i for i,p in enumerate(path) if clear(here,p)),None)
+        if i is None:
+            raise ValueError('返航通道受阻，请调整板架或航点')
+        leg(path[i],1.5,'home')
+        path=path[:i]
     leg(world(start),.65,'land')
     add(*world(start),frames[-1]['yaw'],'complete')
     return dict(mission=plan,frames=frames,duration=frames[-1]['t'],observed_s=seen/10)

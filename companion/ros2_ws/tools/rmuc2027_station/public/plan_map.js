@@ -292,7 +292,11 @@ export async function createPlanMap(container,callbacks={}){
       segment(old,next,closed||direct,(obstacle||movers.length)&&item===points[0] ? .29 : .5);
       old=next;
     }
-    if(direct)segment(old,screen(home),true);
+    if(direct){
+      c.setLineDash([6,5]);
+      segment(old,screen(home),true);
+      c.setLineDash([]);
+    }
     movers.forEach((m,i)=>{if(i!==boxIndex)drawMover(m,i)});
     if(obstacle&&points.length){
       const m=screen(obstacleCenter(points,team)),d=.38*ppm;
@@ -364,7 +368,7 @@ export async function createPlanMap(container,callbacks={}){
       canvas.style.cursor=locked?'grab':'crosshair';
       canvas.title='';
     }
-    direct=!!moving&&!custom;
+    direct=!!list?.length&&!landing(list,list.length-1,team)&&!readOnly;
     obstacle=blocked;movers=movingPreview(moving,crossing);
     boxIndex=edit;preview=time;
     canvas.setAttribute('aria-label',locked?'固定观测航线，只读。拖动画布平移，滚轮或双指缩放。':edit<0?pointHelp:'障碍物布设。拖动 A、B、C 修改中心位置，点击空白处放置当前箱体，滚轮或双指缩放。');

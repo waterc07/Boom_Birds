@@ -435,6 +435,8 @@ def _run(args, airframe, plan=None):
                     mesh.setPoses(vehicle.fields)
                 sceneEndNs = time.monotonic_ns()
                 obs=sensor.sample(t,smooth,rot,gyro_frd=gyro)
+                if args.gazebo_scene:
+                    vehicle.errors.perturb(obs)
                 sensorEndNs = time.monotonic_ns()
                 data = Telemetry(t,vehicle.att,vehicle.imu,vehicle.armed,vehicle.offboard)
                 outage = mission.outageAt(t)

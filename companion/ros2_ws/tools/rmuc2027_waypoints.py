@@ -1,6 +1,7 @@
 """航点导航。目标 ENU 米，h 从本次起飞机位的静置质心计。"""
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -118,6 +119,8 @@ class WaypointMission(GazeboMission):
         self.turnRate = self.lastTurn = 0.
         self.aligned = True
         # 预设任务的直返段已通过派发校验。加载机位实测坐标后再查一次。
+        self._returnNav = self.returnField = None
+        self.returnScan = None
         self.directReturn = self.moving and not self.customBoxes
         self.turnOffset = np.zeros(2)
         offset = self.xy[0]-self.home
@@ -200,13 +203,11 @@ class WaypointMission(GazeboMission):
         h = self.points[0]['h']
         start = (*self.xy[0], base+h)
         end = (*self.home, base+h)
-        # 等高盲测允许末点直返。保留原路回库作为净空不足或提前返航时的路径。
-        if (self.coldRoute and field is not None and h>=.40
-                and all(p['h']==h for p in self.points)):
-            self.directReturn = True
-        if self.directReturn:
+        self.returnField = field
+        if field is not None:
             last = (*self.xy[-1], base+self.points[-1]['h'])
             self.directReturn = _obstruction(field,last,end) is None
+
 
         def bearing(deg):
             yaw = self.homeYaw+math.radians(deg)
@@ -261,7 +262,7 @@ class WaypointMission(GazeboMission):
                 self.record(t, 'wp_resume', str(self.index+1))
                 self.leg(t, self.index)
             else:
-                self.startReturn(t, self.index-1)
+                self.startReturn(t,self.index-1,self._returnNav)
         elif stage == 'align':
             if t-self.since > self.homeTimeout and (
                     (self.dockTurnUntil is None and not self.aligned) or
@@ -292,15 +293,69 @@ class WaypointMission(GazeboMission):
                 self.dockTurnUntil = until
                 self.record(t,'dock_turn_until',round(until,3))
 
-    def startReturn(self, t, index):
+    def scanReturn(self, pos):
+        # 高度独立收敛。检查整条升降带，覆盖网格间隙和扫描期间 2 cm 的漂移。
+        from rmuc2027_station.mission_plan import HOME, MIN_AGL, _groundGap
+        bottom,top = min(pos[2]-.02,self.cruise),max(pos[2]+.02,self.cruise)
+        if bottom < HOME[2]+MIN_AGL-1.e-8:
+            # 低于机库通道时保留原先核过的爬升和进近段。
+            yield False
+            return
+        length = np.linalg.norm(pos[:2]-self.home)
+        nx = max(1,math.ceil(length/.035))
+        nz = max(1,math.ceil((top-bottom)/.03))
+        levels = np.linspace(bottom,top,nz+1)
+        guard = .5*math.hypot(length/nx,(top-bottom)/nz)
+        # 水平走廊终点固定在 P01，起点误差沿航段线性缩小。
+        for i,point in enumerate(np.linspace(pos,(*self.home,self.cruise),nx+1)):
+            drift = .02*(1.-max(0,i-.5)/nx)
+            for z in levels:
+                point[2] = z
+                margin = self.returnField.margin(point,guard+drift,False)
+                if not margin>0. or (z==bottom and margin<.09 and hasattr(self.returnField,'nearby')
+                        and _groundGap(self.returnField,point)<MIN_AGL+.02):
+                    yield False
+                    return
+                yield None
+        yield True
+
+    def clearReturn(self,t,nav):
+        if not nav.locked or not np.isfinite(nav.pos).all():
+            return False
+        if self.returnScan is None:
+            self.scanOrigin = nav.pos.copy()
+            self.scanStart = t
+            self.returnScan = self.scanReturn(self.scanOrigin)
+        if t-self.scanStart>.8 or np.linalg.norm(nav.pos-self.scanOrigin)>.02:
+            return False
+        deadline = time.monotonic()+.006
+        for result in self.returnScan:
+            if result is not None:
+                return result
+            if time.monotonic()>=deadline:
+                return None
+
+    def startReturn(self, t, index, nav=None):
+        if self.returnField is not None and nav is not None and not self.finalLeg:
+            clear = self.clearReturn(t,nav)
+            if clear is None and self.stage=='out':
+                return
+            self.returnScan = None
+            self.directReturn = bool(clear)
+            if self.directReturn:
+                self.homeTimeout = max(self.homeTimeout,9.+np.linalg.norm(nav.pos[:2]-self.home)/.9)
+                self.finalLeg, index = True, -1
+                self.record(t,'rtl_direct')
+            else:
+                self.record(t,'rtl_fallback')
+        elif self.directReturn and self.rtlAt is None:
+            self.finalLeg, index = True, -1
         if self.rtlAt is not None and self.rtlBrake is None:
             self.record(t, 'rtl_start')
         self.returning = True
-        if self.crossing and self.rtlAt is not None and index<0:
+        if self.returnField is None and self.crossing and self.rtlAt is not None and index<0:
             # 起飞段若提前返回，进近点可能仍在移动障碍一侧。
             self.finalLeg = True
-        if self.directReturn and self.rtlAt is None:
-            self.finalLeg, index = True, -1
         self.record(t, 'wp_return')
         self.leg(t, index)
 
@@ -510,7 +565,7 @@ class WaypointMission(GazeboMission):
             if np.linalg.norm(self.egoAim) > .13:
                 self.course = math.atan2(self.egoAim[1],self.egoAim[0])
             return
-        if (self.moving or self.coldRoute) and self.stage == 'home' and self.finalLeg:
+        if (self.moving or self.coldRoute or self.directReturn) and self.stage == 'home' and self.finalLeg:
             self.dockSpeed = min(1.85, .39+1.58*max(0.,d-.66))
         if self.surveyDirect and self.rtlAt is None and self.stage == 'home' and self.finalLeg:
             self.dockSpeed = min(1.3, .46+1.08*max(0.,d-.48))
@@ -561,7 +616,7 @@ class WaypointMission(GazeboMission):
                 return target,cap,self.slewYaw(t,self.homeYaw)
             if self.stage != 'home':
                 return target,cap,heading
-        if (self.moving or self.coldRoute or self.surveyDirect) and self.stage=='home' and self.finalLeg and self.dockSpeed is not None:
+        if (self.moving or self.coldRoute or self.surveyDirect or self.directReturn) and self.stage=='home' and self.finalLeg and self.dockSpeed is not None:
             cap = self.dockSpeed
         heading = self.commandYaw if self.course is None else self.course
         if self.arrivalYaw:
@@ -582,6 +637,8 @@ class WaypointMission(GazeboMission):
                 cap = .28 if nearCourse and not self.customBoxes else .20
             elif getattr(self,'continueProbe',False):
                 cap = min(self.speed,.36)
+        if self.returnScan is not None:
+            cap = 0.
         if self.bypass is not None:
             target = self.bypass
         if self.speedGuard is not None:
@@ -661,15 +718,18 @@ class WaypointMission(GazeboMission):
              and t-nav.lastTag>.18) or (t-nav.lastAlt>.65 and t-nav.lastTag>.18)):
             self.change(t, 'abort', 'return_aiding_lost' if self.returning else 'waypoint_aiding_lost')
             return
+        if self.returnScan is not None:
+            self.startReturn(t,self.index-1,nav)
+            return
         if self.rtlAt is not None and not self.returning:
             if self.rtlBrake is None:
                 self.record(t, 'rtl_start')
                 self.rtlBrake = t
                 self.targetZ = float(nav.pos[2])
             if speed < .20:
-                if self.index == 0 and np.linalg.norm(nav.pos[:2]-self.home) < .55:
+                if self.returnField is None and self.index == 0 and np.linalg.norm(nav.pos[:2]-self.home) < .55:
                     self.finalLeg = True
-                self.startReturn(t, self.index-1)
+                self.startReturn(t, self.index-1, nav)
             elif t-self.rtlBrake > 3.:
                 self.change(t, 'abort', 'rtl_brake_timeout')
             return
@@ -719,7 +779,7 @@ class WaypointMission(GazeboMission):
             self.cruise = self.targetZ
             self.startReturn(t, -1)
         else:
-            self.startReturn(t, self.index-1)
+            self.startReturn(t, self.index-1, nav)
 
     def step(self, t, nav, armed, offboard, rangeM):
         if self.returnFile is not None and self.rtlAt is None and self.returnFile.is_file():
@@ -741,7 +801,11 @@ class WaypointMission(GazeboMission):
         if self.stage in BRIDGING:
             old = self.stage
             # 从当前估计位置和航段方向确定保持点与第二视角。
-            BrakingMission.step(self, t, nav, armed, offboard, rangeM)
+            self._returnNav = nav
+            try:
+                BrakingMission.step(self, t, nav, armed, offboard, rangeM)
+            finally:
+                self._returnNav = None
             direction = self.segment/max(self.length, 1.e-6)
             if ((self.overlap or (getattr(self,'coldStart',False) and not self.moving))
                     and self.stage=='probe' and self.resetAt is not None):

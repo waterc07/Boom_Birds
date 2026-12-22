@@ -1,6 +1,6 @@
 # 当前状态与下一步
 
-更新：2026-12-21。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+更新：2026-12-22。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
 
 12-19 WSL 主安装与独立 runtime 均通过双目 VIO 合成回放，脱机回归 14 组全通过。见[12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio)。
 
@@ -76,6 +76,8 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 任务 1 PX4 本地估计首飞 | [D-090](DECISIONS.md#d-090任务-1-支持-px4-本地估计起降) 的垂直速度起步与下视 Tag／特征降落。`land` 支持遥控悬停预发送和 [D-091](DECISIONS.md#d-091任务-1-land-接管前重建参考) 的接管前参考重建 | 仓库 launch 默认关闭 `px4_local_feedback` 与 `airborne_landing`。经授权的任务 1 配置可使用本地估计，`land` 由脚本显式选择并禁止发送解锁 | 11-06 `test1_takeoff_land.sh` 选用 `candidates/task1-land-reset-20261106-01`，叠加 `fast-start-20261105-01`。飞控末次参数回读 `EKF2_EV_CTRL=0`，时效系数 2.2。正式 `current`／`hardware/current-vio` 保留原入口。状态发布和开会话顺序修复待部署 | PARTIAL。Pi 配置检查与 launch 静态构造通过。11-19 本机 [SIH 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih)通过。已有短时离地，`fly` 完整 0.8 m 起降与 `land` Offboard 交接均未验收。`hardware_verified=false`，现场许可仅任务 1。见[本地估计候选](history/STATUS_2026-11.md#2026-11-06-任务-1-px4-本地估计候选)与[接管前重置](history/STATUS_2026-11.md#2026-11-06-任务-1-land-接管前参考重置) |
 | [原地悬停](../companion/ros2_ws/src/boom_birds_sim/README.md#原地悬停) | 复用任务 1，原地保持 1 s 后降落 | 仅 Gazebo 显式选择 `hover`，默认仍为任务 1 | 不涉及 | 12-14 两包构建及场景生成通过，SDF 校验通过（10 条 `gz_frame_id` 警告），241 项分组回归通过，完整 SITL 未运行 |
 | 前视装甲板撞击（历史） | 12-14 已移除，见 [D-096](DECISIONS.md#d-096停用-task-4保留仿真原地悬停)。见 [12-01 版本记录](#2026-12-01-task-4-改为装甲板撞击) | [27UC Gazebo Task 4](../companion/ros2_ws/src/boom_birds_sim/README.md#task-4-27uc-基地前装甲板撞击)。[实机入口](../companion/ros2_ws/src/boom_birds_bringup/README.md#前视装甲板撞击)仅 dry-run，当前模板未通过准入 | 未部署 | 12-01 版本有[离线回归记录](#2026-12-01-task-4-改为装甲板撞击)，SITL 和实机均 NOT RUN。旧版定距悬停试跑见 [11-30 记录](#2026-11-30-task-4-gazebo-sitl-复跑) |
+| [光流和 IMU 误差](../companion/ros2_ws/tools/rmuc2027_station/README.md#175-g-仿真传感器误差) | Gazebo IMU 偏置和慢漂，下视角流比例、偏置和白噪声 | 175 g Gazebo 默认 nominal | 仿真假设，未实机标定 | 12-22 `bb_data/sensor-20261222-01/results`。同一空地航线原版、默认、三倍新增误差各 1 架，水平定位 RMSE 1.19、5.11、10.25 cm，回库偏差 0.6、5.1、15.6 cm，均自动上锁。27UC 加噪未飞。 |
+| 航点直返 | 遇障重试耗尽、提前回库和任务结束时检查直返净空 | 空地和 27UC 网页任务 | 仅仿真 | 12-22 `bb_data/rtl-20261222-01/results`。175 g 空地 SITL，畅通 24.99 s / 0.6 cm，板架挡路 39.00 s / 0.9 cm，均降落上锁。27UC 三处注入绕行失败仅验证状态机和 CAD 净空，未跑整航次。 |
 | [空地测试](../companion/ros2_ws/tools/rmuc2027_station/README.md#空地测试)及雷达板 | 任意起降点、静态训练板、七点识别、预演和 PX4 SITL | 空地独立入口，UC 双板默认关 | 仅本机仿真，机载适配器需实测板位，未部署 | [闭环与限制](history/STATUS_2026-12.md#2026-12-21-雷达板与空地)，未实飞 |
 | [27UC 盲检索及绕行重试](../companion/ros2_ws/tools/rmuc2027_station/README.md#全场盲检索) | 光流和测距稳机，转向搜索固定边缘和标线。两个视角的盲解一致后选地图复核方向。A* 和 EGO 同一受阻事件最多三次 | 航点绕行默认重试。清先验需单独设 `BB_GLOBAL_INDEX` 并指定 VIO 注入 | 12-21 仅 Gazebo 航点试验，未部署 | [主动搜索 369/400，175 g 限时 8/8](history/STATUS_2026-12.md#2026-12-21-无先验转向搜索) · [原盲测与规划失败注入](history/STATUS_2026-12.md#2026-12-21-全场盲检索与绕行重试)，实飞未验收 |
 | [27UC 共用导航](../companion/ros2_ws/tools/rmuc2027_station/README.md#共用导航入口) | 单目、光流、测距、TMF 和 PX4 姿态导引 | 网页航点已切换，机载端显式调用，正式 launch 未变 | 12-21 未部署、未连接设备 | [脱机与 175 g 闭环](history/STATUS_2026-12.md#2026-12-21-共用导航)，未实飞 |

@@ -102,8 +102,7 @@ export function planner({check,start,canStart,current}){
     return len;
   }
   function routeLength(){
-    if(endsAtHome())return distance();
-    if(!mission.moving||mission.manual)return 2*distance();
+    if(!mission.points.length||endsAtHome())return distance();
     const p=mission.points.at(-1);
     return distance()+Math.hypot(p.x-home.x,p.y-home.y);
   }
@@ -385,9 +384,9 @@ export function planner({check,start,canStart,current}){
     $('bypass').hidden=!added.length;
     $('detourNote').textContent=added.length?'自动绕行 · 航点 '+added.join('、'):'';
     $('runPlan').textContent=mission.editable?'执行观测并回库':added.length?'执行绕行航线':'执行任务';
-    $('planSum').textContent=ps.length+' / 12 点　全程约 '+routeLength().toFixed(2)+' m';
-    $('routeMode').textContent=mission.manual?'手动布障 · '+mission.crossing.length+' 箱 · '+(endsAtHome()?'按航点返回 P01。':'原路返航。')+'TMF8829 含噪声和延迟。':
-      mission.crossing?'东线双点直返 P01 · '+(mission.fault===1?'首段 EGO 绕行中断流。':'第二段运动中断流。')+'修改航点会保留箱体并转为手动布障。':moving?'EGO-Planner · 2 号点直返 P01，停稳后转至 '+home.yaw+'° 降落。':endsAtHome()?'按标点回 P01，停稳后转至 '+home.yaw+'° 降落。':'按原路回库，返航机头随航段。P01 停稳后转至 '+home.yaw+'° 降落。';
+    $('planSum').textContent=ps.length+' / 12 点　预计最短 '+routeLength().toFixed(2)+' m';
+    $('routeMode').textContent=mission.manual?'手动布障 · '+mission.crossing.length+' 箱 · '+(endsAtHome()?'按航点返回 P01。':'优先直返，受阻绕行。')+'TMF8829 含噪声和延迟。':
+      mission.crossing?'东线双点直返 P01 · '+(mission.fault===1?'首段 EGO 绕行中断流。':'第二段运动中断流。')+'修改航点会保留箱体并转为手动布障。':moving?'EGO-Planner · 2 号点直返 P01，停稳后转至 '+home.yaw+'° 降落。':endsAtHome()?'按标点回 P01，停稳后转至 '+home.yaw+'° 降落。':'优先直返，受阻绕行，返航机头随航段。P01 停稳后转至 '+home.yaw+'° 降落。';
     $('cruise').hidden=!p||anchor(index)||(moving&&!mission.manual)||boxEditor.selectedIndex()>=0;
     boxEditor.render();
     $('editFields').hidden=!p||boxEditor.selectedIndex()>=0;
@@ -655,7 +654,7 @@ export function planner({check,start,canStart,current}){
         notify('静态结构检查通过。');
         if(!canStart())return say('当前无法启动，请稍后重试。',true);
         start(p,routeLength(),endsAtHome(),note?'请核对绕行后的航线。'+warning+' 取消后可返回规划页修改。':warning);
-      }else notify('静态结构检查通过。'+(p.moving&&!p.manual?'末点直返 P01。':endsAtHome()?'末点 P01 降落。':'按原路返回 P01。'));
+      }else notify('静态结构检查通过。'+(p.moving&&!p.manual?'末点直返 P01。':endsAtHome()?'末点 P01 降落。':'优先直返 P01，净空不足则沿航点返回。'));
     }catch(e){if(revision===version)say(e.message,true)}
     finally{busy=false;buttons()}
   }

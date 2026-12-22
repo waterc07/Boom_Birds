@@ -48,3 +48,23 @@ def test_obstruction(mission):
     mission['points']=[]
     with pytest.raises(ValueError):
         preview(mission)
+
+
+@pytest.mark.parametrize('blocked',[False,True])
+def test_home_shortcut(mission,blocked):
+    mission['points']=[dict(x=4,y=y,h=1,speed=1.2,hold=0) for y in (-3,2.15)]
+    if blocked:
+        mission['radar'].update(x=1,y=0)
+    frames=preview(mission)['frames']
+    home=[f for f in frames if f['stage']=='home']
+    assert max(f['x'] for f in home)==(4 if blocked else 1)
+    assert (home[-1]['x'],home[-1]['y'])==(1,-3)
+    if blocked:
+        assert all(f['x']>=2.78 for f in home if abs(f['y'])<.31)
+
+
+def test_manual_home_uses_estimate(mission):
+    frames=preview(mission,2.,(1.12,-2.1,.91,90.))['frames']
+    home=[f for f in frames if f['stage']=='home']
+    assert (home[0]['x'],home[0]['y'])==(1.12,-2.1)
+    assert all(abs((f['x']-1)*.9-(f['y']+3)*.12)<1.e-5 for f in home)

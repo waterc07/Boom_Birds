@@ -484,7 +484,8 @@ function render(force=false){
   let phase=names[r.stage]||r.stage;
   if(flight.mission){
     if(r.stage==='out')phase='飞往航点';
-    if(r.stage==='back_entry')phase=flight.mission.moving&&!flight.mission.manual?'直返 P01':'逆序返航';
+    if(r.stage==='back_entry')phase='逆序返航';
+    if(r.stage==='home'&&stamps.rtl_direct!=null)phase='直返 P01';
     if(inGap&&r.stage==='back_entry'&&stamps.survey_gap_begin!=null)phase=cut?'返航 VIO 注入断流':'返航重定位中';
     if(r.tof_state==='brake')phase='测距制动';
     if(r.tof_state==='bypass'&&!r.ego_state&&!flight.mission.moving)phase=retrace?'原路绕回':'测距绕行';

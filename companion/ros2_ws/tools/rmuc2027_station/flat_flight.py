@@ -1,4 +1,4 @@
-"""仅运行本机实例 7 的 175 g 空地 SITL。使用理想下视速度、测距及 Gazebo 前视 RGB。"""
+"""仅运行本机实例 7 的 175 g 空地 SITL。使用带误差的合成角流、测距及 Gazebo 前视 RGB。"""
 from pathlib import Path
 import json
 import math
@@ -64,7 +64,7 @@ class Flow:
         self.shift+=d
 
     def measure(self,t,dt,att,rate,slant):
-        # 用仿真机体系地速生成无噪声角流。高度由沿机身下轴的斜距换算。
+        # 输入为机体系去旋角流。高度由沿机身下轴的斜距换算。
         height=slant*att[2,2]
         planar=att[:,:2]@(rate*slant)
         vertical=(height-self.pos[2])/dt
@@ -114,7 +114,8 @@ def fly(root,plan,v,stream,pool):
         slant=pos[2]/r[2,2]
         rate=(r.T@(pos-previous))[:2]/(dt*slant)
         previous=pos
-        nav.measure(t,dt,v.att,rate,slant)
+        measured=v.errors.rates(rate)
+        nav.measure(t,dt,v.att,measured,slant)
         if not v.armed:
             if armed is not None:
                 if touch is None:
@@ -142,7 +143,7 @@ def fly(root,plan,v,stream,pool):
             armed=t
             wall=time.monotonic()
         if not returning and frames[int(index)]['stage'] in ('takeoff','out','observe') and (root/'return.request').exists():
-            frames=preview(plan,index/10)['frames']
+            frames=preview(plan,index/10,(*nav.pos,math.degrees(yaw)))['frames']
             returning=True
         i=min(int(index),len(frames)-1)
         f=frames[i]
@@ -212,7 +213,9 @@ def fly(root,plan,v,stream,pool):
             nextWrite=t+.09
             row=dict(t=round(t-armed,3),stage='land' if stage=='complete' else stage,
                      x=float(pos[0]),y=float(pos[1]),z=float(pos[2]),yaw=math.degrees(yaw),
-                     visible=visible,radar=seen,estimate=nav.pos.tolist(),ref=i,wall=time.monotonic()-wall)
+                     visible=visible,radar=seen,estimate=nav.pos.tolist(),
+                     flow_rad_s=measured.tolist(),flow_error=(measured-rate).tolist(),
+                     imu_flu=v.imu[-1][1:7],ref=i,wall=time.monotonic()-wall)
             print(json.dumps(row),file=log)
             status(root,'running','PX4 SITL · Gazebo 175 g',longest)
     raise TimeoutError('仿真超时')
