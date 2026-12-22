@@ -21,6 +21,7 @@ import threading
 from urllib.parse import unquote, urlsplit
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from rmuc2027_route import SCHEMA, UC_FIELDS, guidanceMode
 if __package__:
     from . import flat_jobs,flat_plan
 else:
@@ -50,6 +51,32 @@ TEXT = {'id', 'stage', 'lk_reason', 'tag_ids', 'visible_ids', 'target_ids', 'tea
 
 def normalize_mission(value):
     return mission_plan.validate_plan(value)
+
+
+def offline_route(obj):
+    flat_plan.fields(obj,['mission','terrain'])
+    terrain = obj['terrain']
+    requirements = ['须复核实测起飞点、机体标定和航线净空。']
+    if terrain == 'flat':
+        route = flat_plan.preview(obj['mission'])['mission']
+        requirements.append('空地坐标系，航点高度相对地面。训练板和雷达位置须与实测一致。')
+    elif terrain == '27uc':
+        plan = normalize_mission(obj['mission'])
+        route = {k:plan[k] for k in UC_FIELDS if k in plan}
+        route.setdefault('team','blue')
+        route.setdefault('tmf_size',32)
+        requirements.append('27UC 坐标系，航点高度相对 P01。')
+        if plan.get('fault') or plan.get('moving') or plan.get('obstacle'):
+            requirements.append('已排除仿真故障注入和模拟障碍物。')
+        if plan.get('radar_board'):
+            requirements.append('启用雷达双板前须提供实测安装位姿。')
+        requirements.extend(mission_plan.terrain_warnings(plan))
+    else:
+        raise ValueError('未知场地')
+    result = dict(schema=SCHEMA,terrain=terrain,mission=route,requirements=requirements)
+    if terrain=='27uc':
+        result['guidance'] = guidanceMode(plan)
+    return result
 
 
 def scalar(key, value):
@@ -440,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
         if any(part.startswith('.') for part in path.split('/')):
             raise FileNotFoundError
         if self.command == 'POST':
-            if path not in ('/api/flat','/api/flat/start','/api/flat/return','/api/start', '/api/validate', '/api/return') or route.query:
+            if path not in ('/api/offline','/api/flat','/api/flat/start','/api/flat/return','/api/start', '/api/validate', '/api/return') or route.query:
                 raise FileNotFoundError
             token = self.headers.get('X-BB-Token', '')
             if not origin or not token.isascii() or not hmac.compare_digest(token, api.token):
@@ -464,6 +491,11 @@ class Handler(BaseHTTPRequestHandler):
             obj = json.loads(self.rfile.read(length))
             if not isinstance(obj, dict):
                 raise ValueError
+            if path == '/api/offline':
+                try:
+                    return self.reply(200,offline_route(obj))
+                except ValueError as exc:
+                    return self.reply(400,{'error':str(exc)})
             if path.startswith('/api/flat'):
                 try:
                     if path=='/api/flat':

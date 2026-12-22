@@ -132,6 +132,7 @@ def test_retry_only_with_recent_independent_aiding():
 
 
 def test_loopback_backlog_clock():
+    import select
     import socket
     import time
     from rmuc2027_realtime import PacketClock
@@ -140,6 +141,8 @@ def test_loopback_backlog_clock():
         stream.bind(('127.0.0.1',0))
         clock = PacketClock(stream)
         stream.sendto(b'test',stream.getsockname())
+        # 发送完成不保证回环包已经入接收队列。只测实际排队的时长。
+        assert select.select([stream],[],[],1.)[0]==[stream]
         time.sleep(.013)
         assert clock.recvfrom(64)[0]==b'test'
         assert clock.age()>.010

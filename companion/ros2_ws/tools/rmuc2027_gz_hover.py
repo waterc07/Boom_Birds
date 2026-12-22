@@ -13,6 +13,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 import numpy as np
+from rmuc2027_flight_core import px4Target
 from scipy.spatial.transform import Rotation
 from pymavlink.dialects.v20 import common as mav
 
@@ -328,10 +329,9 @@ class GazeboVehicle(Vehicle):
         super().__exit__(*args)
 
     def setAttitude(self, roll, pitch, heading, thrust, *, yawFeed=None):
-        r = Rotation.from_euler('ZYX', [self.offset-heading, -pitch, roll])
-        q = np.roll(r.as_quat(), 1)
-        mask = 7 if yawFeed is None else 3
-        rate, thrust = -float(yawFeed or 0.), float(np.clip(thrust, 0., .78))
+        target = px4Target(self.sim,(roll,pitch,heading,float(np.clip(thrust,0.,.78))),yawFeed,offset=self.offset)
+        mask = 7 if target.yawRate is None else 3
+        q,rate,thrust = target.quaternionWxyz,target.yawRate or 0.,target.thrust
         probe = getattr(self, 'probe', None)
         if probe is not None:
             begin = time.monotonic_ns()

@@ -1,7 +1,7 @@
 """机载数据适配。驱动和 PX4 链路在调用方，输出候选姿态设定值，不发解锁命令。"""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
+from rmuc2027_flight_core import AttitudeTarget, px4Target
 from threading import Lock
 
 import numpy as np
@@ -37,14 +37,6 @@ def px4Telemetry(stamp, attitudeWxyz, imuFrd, *, armed, offboard):
     return Telemetry(stamp,attitude,raw,armed,offboard)
 
 
-@dataclass(frozen=True)
-class AttitudeTarget:
-    stamp: float
-    quaternionWxyz: tuple
-    thrust: float
-    yawRate: float | None
-
-
 class OnboardInput:
     def __init__(self, runtime, downward):
         self.runtime = runtime
@@ -60,29 +52,26 @@ class OnboardInput:
         m = r.mission
         if m.stage in ('abort','complete') or not telemetry.armed or not telemetry.offboard:
             return None
-        if not np.isfinite([roll,pitch,heading,thrust]).all() or not 0. <= thrust <= .78:
-            raise ValueError('invalid attitude target')
-        q = Rotation.from_euler('ZYX',[-heading,-pitch,roll]).as_quat()
-        rate = -float(m.yawFeed) if m.yawFeed is not None else None
-        if rate is not None and not np.isfinite(rate):
-            raise ValueError('invalid yaw rate')
-        return AttitudeTarget(telemetry.stamp,tuple(np.roll(q,1)),float(thrust),rate)
+        return px4Target(telemetry.stamp,(roll,pitch,heading,thrust),m.yawFeed)
 
 
 def checkedRoute(plan, anchor, field):
-    from rmuc2027_station.mission_plan import _obstruction, HOME, MIN_AGL
+    from rmuc2027_station.mission_plan import _obstruction, HOME, MIN_AGL, SURVEY_HOLD
     points = plan.get('points')
     if not isinstance(points,list) or not 1<=len(points)<=12:
         raise ValueError('expected 1 to 12 waypoints')
     route = {k:plan[k] for k in ('name','team','tmf_size','observe') if k in plan}
-    route.update(points=[],fault=0,gap=0.,moving=True,crossing=True,manual=True)
+    mode = plan.get('guidance','manual')
+    route.update(points=[],fault=0,gap=0.,moving=mode!='waypoints',
+                 crossing=mode in ('crossing','manual'),manual=mode=='manual')
     base = anchor.dock[2]-HOME[2]
     for i,p in enumerate(points):
         if not isinstance(p,dict):
             raise ValueError('expected a waypoint')
+        maxHold = SURVEY_HOLD if plan.get('observe') and i==len(points)-1 else 5.
         wp = dict(x=number(p.get('x'),-1.e3,1.e3),y=number(p.get('y'),-1.e3,1.e3),
                   h=number(p.get('h'),MIN_AGL if not i else MIN_AGL-anchor.dock[2],.85),
-                  speed=number(p.get('speed'),.5,MAX_WP_SPEED),hold=number(p.get('hold'),0.,5.))
+                  speed=number(p.get('speed'),.5,MAX_WP_SPEED),hold=number(p.get('hold'),0.,maxHold))
         if p.get('yaw') is not None:
             wp['yaw'] = number(p['yaw'],-360.,360.)
         if not i:
@@ -154,3 +143,49 @@ def onboardNavigation(plan, *, anchor, station, airframe, intrinsic, bodyToCamer
     finally:
         camera.LEVER,relock.LEVER,plates.ORIGIN[:],plates.BASIS[:] = previous
         _calibration.release()
+
+
+class FlatInput:
+    """空地测量输入。姿态来自 PX4 局部系，角流已去旋，斜距从质心起算。"""
+    def __init__(self,plan,*,hover,ground):
+        from rmuc2027_flat_navigation import FlatNavigation
+        if not np.isfinite(ground) or not 0.<ground<.2:
+            raise ValueError('expected measured resting height')
+        self.runtime = FlatNavigation(plan,hover,ground)
+        self.offset = None
+        self.stopped = False
+
+    def cycle(self, telemetry, down, *, returning=False, observed=0.):
+        if self.stopped:
+            return None
+        flight = self.runtime
+        if flight.armed is not None and not (telemetry.armed and telemetry.offboard):
+            self.stopped = True
+            return None
+        t = telemetry.stamp
+        if down.get('image_t')!=t or down.get('quality',0)<55:
+            raise ValueError('invalid or stale flat flow')
+        if not np.isfinite(observed) or observed<0.:
+            raise ValueError('invalid observation time')
+        if self.offset is None:
+            a = telemetry.attitude
+            self.offset = np.deg2rad(flight.plan['start']['yaw'])-np.arctan2(a[1,0],a[0,0])
+        attitude = Rotation.from_euler('z',self.offset).as_matrix() @ telemetry.attitude
+        dt = down['dt']
+        flight.measure(t,dt,attitude,down['rate_flu'],down['distance'])
+        if not telemetry.armed or not telemetry.offboard:
+            return None
+        cmd = flight.step(t,dt,attitude,returning,observed)
+        return px4Target(t,cmd,offset=self.offset)
+
+
+@contextmanager
+def offlineNavigation(package, **inputs):
+    """消费上位机导出的 JSON 对象。调用方提供测量和标定，只返回候选指令。"""
+    from rmuc2027_route import readRoute
+    terrain,plan = readRoute(package)
+    if terrain=='flat':
+        yield FlatInput(plan,**inputs)
+    else:
+        with onboardNavigation(plan,**inputs) as port:
+            yield port

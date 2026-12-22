@@ -15,6 +15,7 @@ const fmt=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
 const names={boot:'起飞前准备',takeoff:'起飞爬升',entry:'飞向入口',out:'东向飞行',brake:'光流制动',settle:'测距定高',probe:'双视角重定位',back_entry:'返回入口',home:'回库',align:'P01 对准',descend:'垂直下降',touch:'准备接地',cut:'等待上锁',complete:'任务完成',abort:'中止'};
 const liveState=s=>['starting','running','scoring'].includes(s);
 const url=new URLSearchParams(location.search);
+const offline=url.get('mode')==='offline';
 const runs=$('runs'), plan=$('plan'), scrub=$('time');
 let token, items=[], active, arena, flight={}, rows=[], stamps={}, pick=0, playing=false, live=false, begin=0, end=0;
 const sensors=createSensors();
@@ -44,8 +45,9 @@ const post=(path,payload)=>api(path,{method:'POST',headers:{'Content-Type':'appl
 const editor=planner({
   current:()=>flight.mission,
   check:mission=>post('validate',{mission}),
-  canStart:()=>connected&&!active,
+  offline,canStart:()=>connected&&(offline||!active),
   start:(mission,length,closed,warning)=>{
+    if(offline)return globalThis.routeMode.exportPlan(mission,token);
     pendingMission=startRequest(mission);
     dialogMode(true);
     if(mission.observe){
@@ -138,7 +140,7 @@ function routeAt(t){
 function online(ok){
   connected=ok;editor.buttons();
   $('connection').classList.toggle('off',!ok);
-  set('network',ok?'本机已连接':'连接中断');
+  set('network',ok?(offline?'仅离线校验':'本机已连接'):'连接中断');
   $('launch').disabled=!ok||!!active;
   $('launch').title=active?'已有仿真运行中':'仅本机 Gazebo 与 PX4 SITL';
 }
@@ -619,6 +621,7 @@ async function load(id){
   await poll();
 }
 function step(t){
+  if(offline)return;
   if(playing&&!waiting&&!live&&rows.length&&!$('monitor').hidden){
     if(prev)cursor=Math.min(end,cursor+Math.min(300,t-prev)*.001*Number($('rate').value));
     prev=t;pick=nearest(cursor);render();
@@ -712,7 +715,7 @@ $('launch').onclick=()=>{
   $('runModal').showModal();
 };
 $('startForm').onsubmit=async e=>{
-  e.preventDefault();if($('confirm').disabled)return;
+  e.preventDefault();if(offline||$('confirm').disabled)return;
   $('confirm').disabled=true;
   try{
     const data=await post('start',pendingMission?{mission:pendingMission}:{id:plan.value});
@@ -795,6 +798,7 @@ function flatView(box){
   return {update,resize(){update(rows,pick)},view(v){mode=v;update(rows,pick)}};
 }
 async function scene(){
+  if(offline)return;
   try{
     const {createArena}=await import('./arena.js');
     arena=createArena($('arena'));
@@ -820,6 +824,7 @@ async function scene(){
 }
 async function init(){
   try{await list()}catch(e){online(false);set('loading','等待本机仿真服务…');setTimeout(init,1800);return}
+  if(offline)return planning();
   const target=rec(url.get('run'))?.id;
   await load(target||active||'F6');
   if(url.get('page')==='plan'){

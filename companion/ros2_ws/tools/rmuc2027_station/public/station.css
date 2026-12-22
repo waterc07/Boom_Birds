@@ -198,3 +198,7 @@ td.warn{color:var(--gold)}
 .flatLink{color:var(--cyan);text-decoration:none;white-space:nowrap;font-size:.88rem}
 .flatLink:hover{text-decoration:underline}
 @media(max-width:950px){header nav{gap:.25rem;overflow-x:auto;white-space:nowrap}header nav button,.flatLink{font-size:.78rem;padding-inline:.35rem}}
+#routeModeSelect{width:auto;max-width:100%;color:var(--cyan);font-size:.85rem}
+.routeOffline :is(#sitl,#return,#watch,#history,#monitor){display:none!important}
+.routeOffline:has(#planner) #launch{display:none!important}
+@media(max-width:1080px){header:has(#routeModeSelect){flex-wrap:wrap;height:auto;gap:.45rem;padding-block:.55rem}header nav:has(#routeModeSelect){height:auto;flex-wrap:wrap}}

@@ -51,6 +51,21 @@ Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.c
 
 ## 共用导航入口
 
+[27UC](http://127.0.0.1:8765/?page=plan) 和 [空地](http://127.0.0.1:8765/flat.html) 顶部可切换仿真和机载离线。离线模式只校验、导入和导出 JSON。导入只更新草稿，切换前先保存。离线包不保存模拟箱体轨迹和断流指令，重做布障试验时要重新布置。
+
+| 要修改的行为 | 入口 |
+|---|---|
+| 位置和速度反馈、加速度限幅、姿态、推力 | [FlightCore.track](../rmuc2027_flight_core.py)，空地传轨迹速度前馈，27UC 传航段限速和避障状态 |
+| ENU/FLU 转 PX4 局部 NED/FRD 四元数、偏航角速度 | 同文件 `px4Target`，Gazebo 与机载适配器都调用 |
+| 27UC 地图融合、VIO 恢复、航段推进与回库 | [NavigationRuntime](../rmuc2027_navigation.py) 和 [WaypointMission](../rmuc2027_waypoints.py) |
+| 空地去旋光流积分、航迹推进、回库和接地 | [FlatNavigation](../rmuc2027_flat_navigation.py)，无 Gazebo 依赖 |
+
+`POST /api/offline` 返回 [boom-birds.route.v1](../rmuc2027_route.py)。在 tools 路径下用 `with offlineNavigation(package, **inputs) as io` 打开解析后的 JSON。27UC 的 inputs 与下述 onboardNavigation 一致，guidance 标记保留航段控制模式。空地只传实测悬停推力 `hover` 和静置质心高度 `ground`（米）。空地调用 `io.cycle(telemetry, down, returning=False, observed=0.)`，down 含同一时间戳 image_t、间隔 dt（秒）、去旋角流 rate_flu（前、左，rad/s）、质心斜距 distance（米）和 quality。起始姿态与已测起飞朝向对齐。observed 为外部检测确认的连续观测秒数，图像检测和板位测量由调用方提供。
+
+现有 ROS 2 基础任务启动文件和历史 E/F 复飞未迁移。离线入口不含驱动、串口或网络发送，不向飞机下发任务。
+
+### 27UC 数据接口
+
 [NavigationRuntime](../rmuc2027_navigation.py) 按一个下视采样周期运行。输入为 PX4 姿态和 IMU、前视、下视、单束斜距与 TMF 分区帧。地图、机位、标定参数由调用方提供。姿态输出扣除场地与 PX4 本地的航向偏差。
 
 - [仿真入口](../rmuc2027_braking.py) 负责生成传感器、控制故障注入、切换 Offboard 和解锁。场景位姿用于模拟传感器、时间配对、画图和评分。导航读取静态场地图、回波和估计位姿，不接收飞机和三箱的位置、箱体相位或预定运动轨迹。

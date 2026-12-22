@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from rmuc2027_flight_core import REFERENCE_HOVER
 from rmuc2027_guidance import (rangeGeometry, retrySeed,
                               retryVelocity, seedAfterLoss, slope)
 from rmuc2027_recovery import angles
@@ -324,7 +325,7 @@ class NavigationRuntime:
         else:
             roll,pitch,heading,thrust = m.control(data.stamp,nav)
         self.heading = heading
-        return roll,pitch,wrap(heading-nav.yawOffset),thrust*self.airframe.hover/(9.80665/20.)
+        return roll,pitch,wrap(heading-nav.yawOffset),thrust*self.airframe.hover/REFERENCE_HOVER
 
     def close(self):
         if self.pending:

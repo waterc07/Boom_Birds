@@ -10,7 +10,7 @@
 <body>
 <header>
   <div class="logo"><img src="./bird.svg" width="38" height="38" alt=""><div>BOOM BIRDS<small>飞行仿真上位机</small></div></div>
-  <nav><button id="watch" class="selected">飞行监控</button><button id="edit">航线规划</button><button id="history">架次对比</button><a class="flatLink" href="/flat.html">空地测试 ↗</a></nav>
+  <nav><button id="watch" class="selected">飞行监控</button><button id="edit">航线规划</button><button id="history">架次对比</button><select id="routeModeSelect" aria-label="场地与运行模式" data-terrain="27uc"></select></nav>
   <div id="connection"><i></i><span id="network">连接中</span></div>
   <button class="primary" id="launch" disabled><svg viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2Zm8 2 10-10"/></svg>启动仿真</button>
 </header>
@@ -126,7 +126,9 @@
    </div>
    <select id="library" aria-label="载入任务"></select>
    <button id="blankPlan" class="outline">新建</button><button id="savePlan" class="outline">保存到本机</button>
-   <button id="reuse" class="link" hidden>载入当前航线</button>
+   <button id="importRoute" type="button" class="outline" title="导入本场地的离线航线包，只加载到编辑器">导入 JSON</button>
+          <input id="routeFile" type="file" accept=".json,application/json" hidden>
+          <button id="reuse" class="link" hidden>载入当前航线</button>
    <span id="movingScenarios" class="switch" role="group" aria-label="东线移动避障">
     <span>东线 · 三箱横穿</span>
     <button data-moving="1" aria-pressed="false" aria-label="东线移动避障 1">1</button>
@@ -301,5 +303,6 @@
   <p>点击近似叠加的靶圈，每帧每板计 10 练习分。点击不计入回放触板，也不影响飞行。</p>
 </dialog>
 <dialog id="lens"><button type="button" class="close" aria-label="关闭">×</button><h2 id="lensLabel"></h2><canvas id="enlarged" role="img" aria-label="传感器抽帧" hidden></canvas><p id="lensInfo"></p></dialog>
+<script src="./route_mode.js"></script>
 <script type="module" src="./app.js"></script>
 </body></html>

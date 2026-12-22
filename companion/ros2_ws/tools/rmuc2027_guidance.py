@@ -3,6 +3,7 @@ from collections import deque
 import numpy as np
 from scipy.spatial.transform import Rotation
 import rmuc2027_downward as downward
+from rmuc2027_flight_core import BRIDGING, FlightCore
 from rmuc2027_recovery import Mission, Navigator, limit
 from rmuc2027_relock import relock
 from rmuc2027_track import validFix, relockEvidence, wrap, radiansPose, competingYaw
@@ -121,7 +122,7 @@ def rangeGeometry(airframe, obs, attitude):
     return height, height + airframe.foot_z - airframe.clearance + 0.0023983
 
 
-BRIDGING = ('brake','settle','probe')
+
 
 
 class BrakingMission(Mission):
@@ -277,6 +278,8 @@ class BrakingMission(Mission):
 class AttitudeMission(BrakingMission):
     """175g 机体旋翼阻力模型约 1.2 /s。减速点按姿态响应延时前移。"""
 
+    controller = FlightCore()
+
     def step(self,t,nav,armed,offboard,rangeM):
         old = self.stage
         super().step(t,nav,armed,offboard,rangeM)
@@ -338,78 +341,8 @@ class AttitudeMission(BrakingMission):
         if stage in ('boot','cut','complete','abort','touch'):
             return super().control(t,nav)
         target,cap,heading = self.reference(t)
-        vel = nav.vel[:2]
-        # 自定义航线最后一段位置收敛，保留速度反馈、限速和制动优先级。
-        gain = (1.78 if getattr(self,'customBoxes',False) and stage=='out'
-                and self.speed>1.8 and getattr(self,'bypass',None) is None else 1.57)
-        desired = limit(gain*(target-nav.pos[:2]-.19*vel),cap)
-        highSpeed = self.speed>1.8 and stage in ('out','brake')
-        # 高速段先按最近一次有效里程计的年龄制动，状态机仍按 250 ms 确认断流。
-        slowAided = (getattr(self,'moving',False) and self.restored is not None and
-                     np.linalg.norm(target-nav.pos[:2])<.55 and np.linalg.norm(vel)<.45 and
-                     t-nav.lastFlow<.12 and t-nav.lastAlt<.12 and t-nav.lastFix<.25)
-        if highSpeed and stage=='out' and getattr(self,'departProbe',False):
-            slowAided = True
-        if slowAided:
-            desired = limit(desired,.32)
-        if highSpeed and stage=='out' and getattr(self,'shortBridge',False):
-            # 仅沿重定位后剩余的短直线低速取视差。避障制动的优先级更高。
-            desired = limit(desired,.60)
-            slowAided = True
-        braking = stage=='brake' or (highSpeed and not slowAided and t-nav.lastVio>.125) or getattr(self, 'tofBrake', False)
-        if braking:
-            desired = np.zeros(2)
-        accelerationLimit = (5.2 if braking else 4.20) if highSpeed else 2.65
-        if highSpeed and not braking:
-            if self.speed > 3.:
-                # 超过 3 m/s 的东线仿真保留制动限幅，放宽加速段的阻力补偿。
-                accelerationLimit = min(5.2, 4.45 + 1.2*(self.speed-3.),
-                                        3.37 + 1.27*(self.speed-3.) + max(0.,2.8-np.linalg.norm(vel)))
-            else:
-                accelerationLimit = min(accelerationLimit,3.37+max(0.,2.80-np.linalg.norm(vel)))
-        if highSpeed and not braking and getattr(self, 'speedGuard', None) is not None:
-            # 限制前冲俯角，在 53° 垂直视场里保留水平航路。
-            accelerationLimit = min(accelerationLimit, 3.45)
-        accel = limit(1.20*desired+2.40*(desired-vel),accelerationLimit)
-        # 末段样条的终速为零，机体仍可能越过板心。标签锁住后由位置环收尾。
-        if not braking and getattr(self,'egoRef',None) is not None and not getattr(self,'dockCapture',False):
-            p,v,a = self.egoRef
-            # 175 g 机型从姿态指令到倾角响应约 0.2 s。误差与样条在同一时刻比较。
-            delay = .22
-            nowAccel = 9.81*up[:2]-1.2*vel
-            predicted = nav.pos[:2]+delay*(vel+.5*delay*nowAccel)
-            dv = v-vel-delay*nowAccel
-            accel = limit(.94*a+1.2*v+4.1*(p-predicted)+2.15*dv,3.55)
-        if stage=='settle' and not getattr(self,'moving',False):
-            if self.speed>1.8:
-                self.hoverAccel += .35*(limit(accel,.85)-self.hoverAccel)
-            else:
-                self.hoverAccel += .20*(limit(accel,.40)-self.hoverAccel)
-            accel = self.hoverAccel
-        if stage=='descend':
-            clearance = nav.pos[2]-self.dockZ
-            if not braking:
-                accel += self.centerCorrection(t,nav,clearance)
-            accel *= np.clip((clearance-.08)/.10,0.,1.)
-        # set_attitude_target 用同一个四元数传倾角和航向，转弯时按指令航向分解加速度。
-        turn = getattr(self,'coldRoute',False) or (stage in BRIDGING and getattr(self,'activeHeading',None) is not None)
-        enuYaw = heading if turn or getattr(self,'moving',False) or getattr(self,'egoRef',None) is not None else nav.yaw
-        fwd,left = Rotation.from_euler('z',-enuYaw).apply(np.r_[accel,0.])[:2]
-        fast = getattr(self,'moving',False) or getattr(self,'coldRoute',False)
-        descent = .34 if fast and nav.pos[2]-self.dockZ>.18 else .235
-        vz = np.clip((self.targetZ-nav.pos[2])*1.90,-descent,.45)
-        az = 3.7*(vz-nav.vel[2])
-        thrust = np.clip(np.hypot(9.80665+az,np.linalg.norm(accel))/20.,.36,.62)
-        if ((self.speed>1.8 and stage in ('out','brake','settle')) or
-                (stage in ('out','home') and getattr(self,'moving',False)) or
-                getattr(self,'egoRef',None) is not None):
-            # 大倾角时桨盘阻力带有竖直分量，按最近的估计姿态补偿。
-            force = (9.80665+az+1.20*nav.vel[2])/max(.75,up[2])-1.20*(up@nav.vel)
-            thrust = np.clip(force/20.,.36,.62)
-            pitch = np.arctan2(fwd,9.80665+az)
-            roll = np.arctan2(-left,np.hypot(9.80665+az,fwd))
-            return roll,pitch,heading,thrust
-        return -left/9.81,fwd/9.81,heading,thrust
+        return self.controller.track(t,nav,None,np.r_[target,self.targetZ],heading,None,stage,
+                                     self.dockZ,mission=self,cap=cap,up=up)
 
 
 def seedAfterLoss(t, mission, nav, attitude):

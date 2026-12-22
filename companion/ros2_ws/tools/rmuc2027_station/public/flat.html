@@ -10,7 +10,7 @@
 <body>
 <header>
   <div class="logo"><img src="./bird.svg" width="38" height="38" alt=""><div>BOOM BIRDS<small>飞行仿真上位机</small></div></div>
-  <div class="tabs" aria-label="测试场地"><a href="/?page=plan">27UC 场地</a><b aria-current="page">空地测试</b></div>
+  <select id="routeModeSelect" aria-label="场地与运行模式" data-terrain="flat"></select>
   <button class="primary" id="launch">▶ 起飞预演</button>
   <button id="sitl" disabled>运行 PX4 闭环</button>
 </header>
@@ -27,6 +27,8 @@
     <div class="left">
       <section>
         <div id="tools">
+          <button id="importRoute" type="button" class="outline" title="导入本场地的离线航线包，只加载到编辑器">导入 JSON</button>
+          <input id="routeFile" type="file" accept=".json,application/json" hidden>
           <span>地图点选</span><button data-mode="start">起飞点</button><button data-mode="target">观测板</button>
           <button data-mode="radar">雷达双板</button><button data-mode="points">＋ 航点</button>
         </div>
@@ -66,5 +68,6 @@
     </section>
   </div>
 </main>
+<script src="./route_mode.js"></script>
 <script type="module" src="./flat.js"></script>
 </body></html>

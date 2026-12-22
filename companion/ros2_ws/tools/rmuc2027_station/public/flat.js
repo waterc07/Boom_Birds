@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);
+const offline=new URLSearchParams(location.search).get('mode')==='offline';
 const canvas=$('field'),ctx=canvas.getContext('2d');
 const DEG=Math.PI/180;
 const defaultTarget={kind:'base',x:4,y:0,z:1,yaw:180};
@@ -24,14 +25,14 @@ function stop(){
 }
 function changed(){
   revision++;
-  preview=false;returned=false;$('modeText').textContent='空地';$('camera').hidden=true;
+  preview=false;returned=false;$('modeText').textContent=offline?'机载离线':'空地';$('camera').hidden=true;
   stop();
   run=null;
   time=0;
   $('sdf').hidden=true;
   $('play').disabled=$('seek').disabled=true;
   $('seek').value=0;
-  status('运动学预演 · 仅估算几何可见性，未接入 PX4');
+  status(offline?'仅校验、导出任务，不连接飞机。':'运动学预演 · 仅估算几何可见性，未接入 PX4');
   redraw();
 }
 function editNumber(parent,item,key,title,min,max){
@@ -410,7 +411,18 @@ async function simulate(rtl=false){
   }catch(e){status(e.message,true)}
   finally{busy(false)}
 }
-$('launch').onclick=()=>simulate();
+$('launch').onclick=async()=>{
+  if(!offline)return simulate();
+  if(!valid()||pending)return;
+  busy(true);
+  try{
+    const auth=await fetch('/api/runs',{cache:'no-store'});
+    if(!auth.ok)throw Error('上位机连接失败');
+    const exported=await globalThis.routeMode.exportPlan(mission,(await auth.json()).token);
+    status(exported?'已导出离线任务。未连接飞机。':'已取消导出。');
+  }catch(e){status(e.message,true)}
+  finally{busy(false)}
+};
 $('return').onclick=async()=>{
   if(!live)return simulate(true);
   returned=true;redraw();
@@ -448,7 +460,7 @@ function poll(){
   });
 }
 $('sitl').onclick=async()=>{
-  if(!preview||!run||live||pending)return;
+  if(offline||!preview||!run||live||pending)return;
   if(!confirm('启动本机 PX4 仿真并执行当前空地航线？'))return;
   stop();busy(true);
   try{
@@ -462,6 +474,15 @@ $('sitl').onclick=async()=>{
     busy(false);poll();
   }catch(e){busy(false);status(e.message,true)}
 };
+globalThis.routeMode?.bindImport({
+  ready:()=>!live&&!pending,
+  status,
+  apply:p=>{
+    mission=p;target=p.target||{...defaultTarget};radar=p.radar||{...defaultRadar};
+    index=0;mode='points';render();
+    status('已导入「'+p.name+'」。未启动飞行。');
+  }
+});
 new ResizeObserver(draw).observe(canvas);
 updateSaved();
 render();
@@ -478,4 +499,7 @@ function reconnect(){
   status('正在重新连接本机 PX4 仿真…');
   poll();
 }
-reconnect();
+if(offline){
+  $('launch').textContent='校验并导出 JSON';
+  changed();
+}else reconnect();

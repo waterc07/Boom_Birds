@@ -252,3 +252,49 @@ def test_radar_survey_required(rig,tmp_path):
         radar=port.runtime.radar
         assert radar.board.team=='red' and radar.board.center[0]==-14.61
         np.testing.assert_allclose(radar.lever,rig['airframe'].front)
+
+
+def test_exported_uc_guidance(rig,monkeypatch):
+    from rmuc2027_station import server
+    from rmuc2027_flight_core import FlightCore
+    monkeypatch.setattr(server.mission_plan,'check_lines',lambda *args:None)
+    monkeypatch.setattr(server.mission_plan,'terrain_warnings',lambda p:[])
+    package=server.offline_route(dict(terrain='27uc',mission=dict(rig.pop('plan'),gap=2.2)))
+    with onboard.offlineNavigation(package,**rig) as port:
+        m=port.runtime.mission
+        assert isinstance(m.controller,FlightCore)
+        assert not m.moving and not m.crossing and not m.customBoxes
+        assert m.points==package['mission']['points']
+    package['mission']['fault']=1
+    with pytest.raises(ValueError):
+        with onboard.offlineNavigation(package,**rig):
+            pytest.fail('simulation injection in offline task')
+
+
+def test_exported_flat_cycle(monkeypatch):
+    from rmuc2027_station import server
+    from rmuc2027_flight_core import FlightCore,px4Target
+    from rmuc2027_flat_navigation import FlatNavigation
+    plan=dict(name='flat',terrain='flat',team='blue',start=dict(x=1,y=0,yaw=90),
+              points=[dict(x=1,y=1,h=.8,speed=1.,hold=0)],target=None,radar=None)
+    package=server.offline_route(dict(terrain='flat',mission=plan))
+    args=dict(hover=.28,ground=.03)
+    sim=FlatNavigation(plan,**args)
+    with onboard.offlineNavigation(package,**args) as port:
+        assert type(port.runtime.core) is FlightCore
+        frame=Rotation.from_euler('z',np.pi/2).as_matrix()
+        for i in range(12):
+            t=4.+i*.04
+            down=dict(image_t=t,dt=.04,rate_flu=np.zeros(2),quality=150,distance=.03+.01*i)
+            sim.measure(t,.04,frame,down['rate_flu'],down['distance'])
+            out=port.cycle(telemetry(t,armed=i>0),down)
+            if not i:
+                assert out is None
+                continue
+            expected=px4Target(t,sim.step(t,.04,frame),offset=np.pi/2+.37)
+            assert out.quaternionWxyz==pytest.approx(expected.quaternionWxyz)
+            assert out.thrust==pytest.approx(expected.thrust)
+        with pytest.raises(ValueError):
+            port.cycle(telemetry(t+.04),down)
+        assert port.cycle(telemetry(t+.04,offboard=False),down) is None
+        assert port.cycle(telemetry(t+.08),down) is None

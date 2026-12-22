@@ -36,7 +36,7 @@ function read(){
     return Array.isArray(data)?data.filter(r=>r&&Array.isArray(r.points)&&r.points.length<=12):[];
   }catch{return []}
 }
-export function planner({check,start,canStart,current}){
+export function planner({check,start,canStart,current,offline=false}){
   let mission=empty(),index=-1,view,undo=[],saved=read(),busy=false,revision=0;
   let via=new Set(),inspection=null,home=homeFor();
   const anchor=i=>!!mission.editable&&i===mission.points.length-1;
@@ -73,6 +73,7 @@ export function planner({check,start,canStart,current}){
     return first?'':'请先添加首个航点。';
   }
   function buttons(){
+    if(offline)$('runPlan').textContent='校验并导出 JSON';
     $('radarBoard').disabled=inspection?inspection.busy||inspection.legacy:busy;
     if(inspection){
       $('runPlan').disabled=inspection.busy||!canStart()||!inspection.plan;
@@ -335,7 +336,8 @@ export function planner({check,start,canStart,current}){
       say(warning||'航线检查通过。观测结果不影响返航。',!!warning);
       if(run&&!$('planner').hidden){
         if(!canStart())return say('当前无法启动，请稍后重试。',true);
-        start(task.plan,2*distance(task.plan.points),false,warning);
+        const exported=await start(task.plan,2*distance(task.plan.points),false,warning);
+        if(offline)say(exported?'已导出离线任务。未连接飞机。':'已取消导出。');
       }
     }catch(e){
       if(task!==inspection)return;
@@ -653,7 +655,8 @@ export function planner({check,start,canStart,current}){
       }else if(action==='run'){
         notify('静态结构检查通过。');
         if(!canStart())return say('当前无法启动，请稍后重试。',true);
-        start(p,routeLength(),endsAtHome(),note?'请核对绕行后的航线。'+warning+' 取消后可返回规划页修改。':warning);
+        const exported=await start(p,routeLength(),endsAtHome(),note?'请核对绕行后的航线。'+warning+' 取消后可返回规划页修改。':warning);
+        if(offline)say(exported?'已导出离线任务。未连接飞机。':'已取消导出。');
       }else notify('静态结构检查通过。'+(p.moving&&!p.manual?'末点直返 P01。':endsAtHome()?'末点 P01 降落。':'优先直返 P01，净空不足则沿航点返回。'));
     }catch(e){if(revision===version)say(e.message,true)}
     finally{busy=false;buttons()}
@@ -662,6 +665,14 @@ export function planner({check,start,canStart,current}){
   $('savePlan').onclick=()=>act('save');
   $('runPlan').onclick=()=>act('run');
   options();
+  globalThis.routeMode?.bindImport({
+    ready:()=>!busy&&!inspection?.busy&&!$('planner').hidden,
+    status:say,
+    apply:async p=>{
+      await load(p);
+      if(!inspection)say('已导入「'+p.name+'」。未启动飞行。');
+    }
+  });
   return {buttons,close(){
     if(inspection)chooseTask('');
   },async open(plan){

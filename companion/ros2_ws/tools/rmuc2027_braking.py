@@ -26,6 +26,7 @@ from rmuc2027_edge_fit import EdgeMap
 from rmuc2027_fast_front import FastFront
 from rmuc2027_realtime import TimedNavigator, PacketClock, configure, geometry, rangeGeometry
 from rmuc2027_recovery import DockAnchor, angles
+from rmuc2027_flight_core import FlightCore
 from rmuc2027_navigation import NavigationRuntime, Telemetry, FrontInput
 from rmuc2027_sih import Vehicle, YAW0
 from rmuc2027_track import wrap
@@ -468,10 +469,7 @@ def _run(args, airframe, plan=None):
                     if t-first>18:
                         mission.change(t,'abort','no_arm')
                 if mission.stage!='abort':
-                    if crossing:
-                        vehicle.setAttitude(*control,yawFeed=mission.yawFeed)
-                    else:
-                        vehicle.setAttitude(*control)
+                    FlightCore.send(vehicle,control,mission.yawFeed if crossing else None)
                 if profile:
                     profile.writerow((t,mission.stage,startNs,cpuNs,runtime.downNs,runtime.mapNs,runtime.frontNs,runtime.depthNs,
                                       time.monotonic_ns(),time.thread_time_ns(),imuEndNs,sceneEndNs,sensorEndNs,

@@ -9,11 +9,12 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
-from flat_plan import preview,world
+from rmuc2027_station.flat_plan import world
 from flat_vehicle import vehicle
 from rmuc2027_radar import detect, RadarAid
 from rmuc2027_radar_board import Board
 from rmuc2027_airframe175 import select
+from rmuc2027_flat_navigation import FlatNavigation
 
 
 def status(root,state,message,observed=0.):
@@ -51,30 +52,6 @@ def image(root,raw,pose,team,radar,target):
     return obs,found
 
 
-class Flow:
-    def __init__(self,origin):
-        self.pos=np.array(origin,float)
-        self.vel=np.zeros(3)
-        self.shift=np.zeros(4)
-        self.lastTag=self.lastFix=-100.
-        self.locked=True
-
-    def applyDelta(self,d):
-        self.pos+=d[:3]
-        self.shift+=d
-
-    def measure(self,t,dt,att,rate,slant):
-        # 输入为机体系去旋角流。高度由沿机身下轴的斜距换算。
-        height=slant*att[2,2]
-        planar=att[:,:2]@(rate*slant)
-        vertical=(height-self.pos[2])/dt
-        vel=planar+att[:,2]*((vertical-planar[2])/att[2,2])
-        self.pos[:2]+=vel[:2]*dt
-        self.pos[2]=height
-        self.vel+=min(1.,dt/.065)*(vel-self.vel)
-        self.lastFlow=self.lastAlt=t
-
-
 def fly(root,plan,v,stream,pool):
     start=plan['start']
     board=plan['radar']
@@ -85,15 +62,12 @@ def fly(root,plan,v,stream,pool):
         normal=np.array([math.cos(yaw),math.sin(yaw),0.])
         model=Board(plan['team'],np.array(world(board)),np.cross([0,0,1],normal),normal,0.,'simulation')
         aid=RadarAid(model,lever,stream,simulation=True)
-    frames=preview(plan)['frames']
-    prev=first=armed=touch=pending=None
+    prev=first=armed=pending=None
     nextCmd=nextImage=nextWrite=0.
-    index=0.
     longest=duration=0.
     lastVisit=None
     stamp=-1.
-    visible=seen=returning=False
-    nav=Flow(world(start))
+    visible=seen=False
     wall=time.monotonic()
     log=(root/'frames.jsonl').open('x',buffering=1)
     for t,pos,r,vel in v.states(1800.):
@@ -101,8 +75,6 @@ def fly(root,plan,v,stream,pool):
             continue
         if first is None:
             first=t
-            ground=pos[2]
-            nav.pos[2]=ground
             previous=pos
         dt=t-prev if prev is not None else .02
         prev=t
@@ -115,17 +87,20 @@ def fly(root,plan,v,stream,pool):
         rate=(r.T@(pos-previous))[:2]/(dt*slant)
         previous=pos
         measured=v.errors.rates(rate)
-        nav.measure(t,dt,v.att,measured,slant)
+        if t==first:
+            flight=FlatNavigation(plan,v.hover,slant*v.att[2,2])
+            nav=flight.nav
+        flight.measure(t,dt,v.att,measured,slant)
         if not v.armed:
             if armed is not None:
-                if touch is None:
+                if flight.touch is None:
                     raise RuntimeError('提前上锁')
                 err=math.dist(pos[:2],world(start)[:2])
                 row.update(stage='complete',t=round(t-armed,3),x=float(pos[0]),y=float(pos[1]),z=0.)
                 print(json.dumps(row),file=log)
-                ok=err<.2 and (not target or longest>=5 or returning)
+                ok=err<.2 and (not target or longest>=5 or flight.returning)
                 msg=f'已自动上锁，回库偏差 {err*100:.1f} cm，飞行 {t-armed:.2f} s'
-                if returning:msg+='，手动回库'
+                if flight.returning:msg+='，手动回库'
                 elif target and longest<5:msg+='，连续观测不足 5 s'
                 status(root,'complete' if ok else 'failed',msg,longest)
                 return
@@ -136,19 +111,14 @@ def fly(root,plan,v,stream,pool):
                 if not v.offboard:v.command(176,1,6)
                 elif t-first>6:v.command(400,1)
                 nextCmd=t+1
-            v.setAttitude(0.,0.,math.radians(start['yaw']),0.)
+            flight.core.send(v,(0.,0.,math.radians(start['yaw']),0.))
             continue
         if not v.offboard:raise RuntimeError('Offboard 已退出')
         if armed is None:
             armed=t
             wall=time.monotonic()
-        if not returning and frames[int(index)]['stage'] in ('takeoff','out','observe') and (root/'return.request').exists():
-            frames=preview(plan,index/10,(*nav.pos,math.degrees(yaw)))['frames']
-            returning=True
-        i=min(int(index),len(frames)-1)
-        f=frames[i]
-        stage=f['stage']
-        if t-armed>len(frames)*.3+40:raise RuntimeError('任务超时')
+        i=int(flight.index)
+        stage=flight.stage
         if pending is not None and pending.done():
             obs,found=pending.result()
             pending=None
@@ -180,35 +150,8 @@ def fly(root,plan,v,stream,pool):
                 nextImage=t+.08
         if t-stamp>.35:
             visible=seen=False
-        if stage=='observe' and longest<5.1 and i+1<len(frames) and frames[i+1]['stage']!='observe':
-            if not returning and t-armed<index/10+12:
-                dt=0.
-        goal=np.array(world(f))
-        if stage in ('land','complete'):
-            goal[2]=max(ground-.05,goal[2]-.035)
-        delta=goal-nav.pos
-        heading=math.radians(f['yaw'])
-        err=math.remainder(heading-yaw,math.tau)
-        settling=stage=='home' and frames[min(i+1,len(frames)-1)]['stage']=='land'
-        if np.linalg.norm(delta)<(.065 if settling else .36) and abs(err)<.32 and (not settling or np.linalg.norm(nav.vel)<.14):
-            index=min(len(frames)-1,index+10*dt)
-        ahead=frames[min(i+2,len(frames)-1)]
-        feed=(np.array(world(ahead))-np.array(world(f)))*5
-        if stage=='home' and ahead['stage']=='land':
-            feed*=0.
-        if np.linalg.norm(delta)>.35 or abs(err)>.3:feed*=.3
-        desired=feed+2.1*delta
-        accel=3.6*(desired-nav.vel)
-        accel[:2]*=min(1.,2.7/max(.001,np.linalg.norm(accel[:2])))
-        accel[2]=np.clip(accel[2],-2.4,2.8)
-        forward,left,az=Rotation.from_euler('z',-yaw).apply(accel)
-        cmd=(-left/9.81,forward/9.81,heading,np.linalg.norm(accel+[0.,0.,9.81])*v.hover/9.81)
-        if stage in ('land','complete') and nav.pos[2]<ground+.028 and goal[2]<.065:
-            touch=touch or t
-        if touch:
-            cmd=(0.,0.,heading,v.hover*.94 if t-touch<.25 else 0.)
-            if t-touch>9:raise RuntimeError('接地后未自动上锁')
-        v.setAttitude(*cmd)
+        cmd=flight.step(t,dt,v.att,returning=(root/'return.request').exists(),observed=longest)
+        flight.core.send(v,cmd)
         if t>=nextWrite:
             nextWrite=t+.09
             row=dict(t=round(t-armed,3),stage='land' if stage=='complete' else stage,

@@ -12,8 +12,7 @@ YAW0 = np.deg2rad(HOME[3])
 from rmuc2027_track import radiansPose, validFix, wrap
 
 
-def limit(value, maximum):
-    return value * min(1., maximum / max(1e-8, np.linalg.norm(value)))
+from rmuc2027_flight_core import limit
 
 
 def angles(matrix):
