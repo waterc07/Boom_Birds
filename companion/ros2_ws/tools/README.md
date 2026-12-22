@@ -14,11 +14,11 @@
 | 图像、MAVLink、rosbag 离线回放 | [sensor_replay](sensor_replay/README.md) |
 | 175 g 多相机独显渲染 | [WSLg NVIDIA 与机载传感器](../src/boom_birds_sim/README.md#175-g-多相机独显渲染) · [采样工具](check_gazebo_sensors.py) |
 | 27UC 动态场地 | [单独启动场地、前哨站、基地靶和能量机关](../src/boom_birds_sim/README.md#27uc-动态场地) |
-| 空地测试 | [启动脚本、自由布置、预演与 PX4 SITL](rmuc2027_station/README.md#空地测试) |
-| 27UC 己方雷达双板 | [等尺寸印刷、板位测绘、前视定位与日志](rmuc2027_station/README.md#己方雷达双板) |
-| 27UC 无位置先验试验 | [建索引、主动转向和双视角复核](rmuc2027_station/README.md#全场盲检索) · [绕行重试](rmuc2027_station/README.md#前视下视和绕行) |
-| 27UC 共用导航 | [机载输入、坐标与时序、重定位](rmuc2027_station/README.md#共用导航入口) |
-| 27UC 网页上位机 | [标点、彩色前视与下视检测、TMF8829、自定布障、EGO 绕行中断流、回库与回放](rmuc2027_station/README.md) |
+| 空地测试 | [启动脚本、自由布置、预演与 PX4 SITL](../flight/rmuc2027_station/README.md#空地测试) |
+| 27UC 己方雷达双板 | [等尺寸印刷、板位测绘、前视定位与日志](../flight/rmuc2027_station/README.md#己方雷达双板) |
+| 27UC 无位置先验试验 | [建索引、主动转向和双视角复核](../flight/rmuc2027_station/README.md#全场盲检索) · [绕行重试](../flight/rmuc2027_station/README.md#前视下视和绕行) |
+| 27UC 共用导航 | [机载输入、坐标与时序、重定位](../flight/rmuc2027_station/README.md#共用导航入口) |
+| 27UC 网页上位机 | [标点、彩色前视与下视检测、TMF8829、自定布障、EGO 绕行中断流、回库与回放](../flight/rmuc2027_station/README.md) |
 | 27UC Gazebo 四板东线 | [175 g 悬停、VIO 中断、复跑与上锁计时](../src/boom_birds_sim/README.md#27uc-gazebo-四板东线) |
 | 二代 175 g 仿真机体 | [总装转换、动力参数与机型选择](../src/boom_birds_sim/README.md#二代铝件板-175-g-机体) |
 | 27UC 制动与并行重定位 | [断图、VIO 中断和计时复核](../src/boom_birds_sim/README.md#27uc-制动与并行重定位) |

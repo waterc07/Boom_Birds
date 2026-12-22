@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import sys
 import subprocess
 from threading import Lock
 import time
@@ -16,10 +17,15 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
-import gazebo_render as render
-from gazebo_airframe import addAirframeOptions, loadAirframe, xyz
+if __package__:
+    from . import gazebo_render as render
+    from .gazebo_airframe import addAirframeOptions, loadAirframe, xyz
+else:
+    import gazebo_render as render
+    from gazebo_airframe import addAirframeOptions, loadAirframe, xyz
 
 WS = Path(__file__).resolve().parents[1]
+sys.path.append(str(WS / "flight"))
 SIM = WS / "src/boom_birds_sim"
 ACTUATOR_SCALE = 1000
 REFERENCE_SPEED = 1000.0  # Equivalent Gazebo speed at full thrust. No RPM measurement.
@@ -538,7 +544,7 @@ def addLandingDeck(world, config, *, directory=None):
     put(material, "ambient", "0.16 0.20 0.24 1")
     put(material, "diffuse", "0.25 0.32 0.39 1")
     if station:
-        from rmuc2027_deck import addPrint
+        from simulation.rmuc2027_deck import addPrint
         addPrint(link, config, directory)
     elif "apriltag_svg" in config:
         addDeckTag(link, config)
@@ -551,7 +557,7 @@ def writeWorld(source, target, model, sceneConfig, *, renderer="ogre2"):
     if world is None:
         raise ValueError("Expected a Gazebo world")
     if world.findtext("include/uri") == "model://rmuc2027_terrain":
-        from rmuc2027_visuals import prepareTerrainVisuals
+        from simulation.rmuc2027_visuals import prepareTerrainVisuals
         prepareTerrainVisuals(SIM / "assets/rmuc2027/models/rmuc2027_terrain", world, target.parent)
     if renderer == "wsl-nvidia":
         render.configurePacing(world)
@@ -622,7 +628,7 @@ def main():
     model, params = buildModel(px4, assets, curve, config)
     deck = args.deck or ("v1" if args.airframe == "175g" else "single")
     if args.scene == "rmuc2027" and deck == "v1":
-        from rmuc2027_deck import configure
+        from simulation.rmuc2027_deck import configure
         configure(config["scenes"]["rmuc2027"])
     if accelerated:
         render.configureSensors(model)

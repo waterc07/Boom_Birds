@@ -14,9 +14,9 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
-import run_aircraft_motor_sitl as sim
+from simulation import run_aircraft_motor_sitl as sim
 from gazebo_task_options import TASK_PROFILES, addTaskOption
-from rmuc2027_visuals import prepareTerrainVisuals
+from simulation.rmuc2027_visuals import prepareTerrainVisuals
 
 LOOPBACK_DDS = """<?xml version="1.0" encoding="UTF-8" ?>
 <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">

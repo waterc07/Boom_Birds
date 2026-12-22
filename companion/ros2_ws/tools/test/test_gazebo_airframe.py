@@ -12,8 +12,8 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gazebo_airframe as frame
-import rmuc2027_mono as mono
-import run_aircraft_motor_sitl as sim
+from simulation import run_aircraft_motor_sitl as sim
+from perception import rmuc2027_mono as mono
 
 
 def argsFor(root, *args):

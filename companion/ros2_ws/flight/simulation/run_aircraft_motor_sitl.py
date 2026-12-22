@@ -1,0 +1,1 @@
+../../tools/run_aircraft_motor_sitl.py
