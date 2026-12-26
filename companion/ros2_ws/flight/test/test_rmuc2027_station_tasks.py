@@ -87,7 +87,7 @@ assert.deepEqual(turnTeam({...structuredClone(test)},'blue').crossing,preset(2))
 def test_edit_survey_route_and_boxes(run):
     run("""
 const {turnTeam}=await import('./plan_map.js');
-const template={...route('outpost'),points:[
+const template={radar_board:true,...route('outpost'),points:[
   {x:-.7,y:2.65,h:.32,speed:1.6,hold:0},
   {x:-2.46,y:-3.1,h:-.26,yaw:-127,speed:1.6,hold:5.1}
 ]};
@@ -117,7 +117,7 @@ assert.equal(sent[1].m.crossing[0].x,-plan.crossing[0].x);
 
 def test_append_survey_to_draft_and_reject_stale_mode(run):
     run("""
-const draft={name:'原航线',tmf_size:16,points:[{x:2,y:2,h:.58,speed:1,hold:.2}],fault:0,gap:2.2};
+const draft={radar_board:true,name:'原航线',tmf_size:16,points:[{x:2,y:2,h:.58,speed:1,hold:.2}],fault:0,gap:2.2};
 await edit.open(draft);await click('addBox');await base.onclick();
 await click('appendSurvey');
 handler=async p=>({mission:p});
@@ -196,10 +196,10 @@ def test_radar_board_plan_roundtrip(team, monkeypatch):
                 fault=0, gap=2.2, team=team)
     for original in [plan, dict(team=team, observe='base')]:
         old = normalize_mission(original)
-        assert 'radar_board' not in old
+        assert old['radar_board'] is True
         for on in [True, False]:
             checked, inserted = plans.resolve_plan(dict(original, radar_board=on))
-            assert not inserted and checked == dict(old, radar_board=on)
+            assert not inserted and checked == old
             assert normalize_mission(checked) == checked
             if original.get('observe'):
                 editable = dict(checked, editable=True)
@@ -218,33 +218,26 @@ localStorage.setItem=(key,data)=>{saved=JSON.parse(data)};
 const {movingPlan}=await import('./planning.js');
 const original=movingPlan(2,16);
 await edit.open(original);
-const radar=get('radarBoard');
-assert.equal(radar.checked,false);
-radar.checked=true;radar.onchange();
-await click('undoEdit');
-assert.equal(radar.checked,false);
-radar.checked=true;radar.onchange();
+assert.equal(original.radar_board,true);
 get('team').value='red';get('team').onchange();
 assert.match(get('radarSide').textContent,/红方/);
 await click('savePlan');
 const expected={...movingPlan(2,16,'red'),radar_board:true};
 assert.deepEqual(saved,[{...expected,_inserted:[]}]);
-await click('blankPlan');assert.equal(radar.checked,false);
+await click('blankPlan');
 get('library').value='0';get('library').onchange();
-assert.equal(radar.checked,true);
+
 await click('runPlan');
 assert.deepEqual(sent[0].m,expected);
 await edit.open(original);
 await click('runPlan');
 assert.deepEqual(sent[1].m,original);
-await edit.open(expected);assert.equal(radar.checked,true);
+await edit.open(expected);
 handler=async ({radar_board,...p})=>({mission:p});
 await click('runPlan');
 assert.equal(sent.length,2);
 assert.match(get('feedback').textContent,/雷达双板/);
-radar.checked=false;radar.onchange();
-await click('runPlan');
-assert.deepEqual(sent[2].m,movingPlan(2,16,'red'));
+
 """)
 
 
@@ -254,8 +247,7 @@ const {turnTeam}=await import('./plan_map.js');
 handler=async p=>({mission:p.points?p:turnTeam({...route(p.observe),radar_board:p.radar_board},p.team??'blue')});
 await edit.open();
 await base.onclick();
-const radar=get('radarBoard');
-radar.checked=true;await radar.onchange();
+
 get('team').value='red';await get('team').onchange();
 await click('runPlan');
 assert.deepEqual(sent[0].m,{team:'red',observe:'base',radar_board:true});
@@ -263,10 +255,10 @@ await click('editSurvey');await click('runPlan');
 assert.equal(sent[1].m.radar_board,true);
 assert.equal(sent[1].m.editable,true);
 await edit.open({...route('base'),radar_board:true});
-assert.equal(radar.checked,true);
+
 await click('runPlan');
 assert.deepEqual(sent[2].m,{observe:'base',radar_board:true});
-handler=async p=>({mission:route(p.observe)});
+handler=async p=>({mission:{...route(p.observe),radar_board:false}});
 await click('runPlan');
 assert.equal(sent.length,3);
 assert.match(get('feedback').textContent,/雷达双板/);

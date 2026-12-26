@@ -48,6 +48,7 @@ class Fix:
     residual: float = np.inf
     sigma: float = np.inf
     matches: object = None
+    tilt: object = None
 
 
 class EdgeMap:
@@ -168,4 +169,4 @@ class EdgeMap:
         elif np.linalg.norm(innovation[:3]) > (.18 if wide else .085) or abs(innovation[3]) > .027:
             reason = 'innovation'
         return Fix(reason == 'ok', reason, innovation, len(line), distinct, len(line)-marking,
-                   marking, rms, sigma, (uv[choice], self.kind[line]))
+                   marking, rms, sigma, (uv[choice], self.kind[line]), pose[4:].copy() if rangeAided else None)

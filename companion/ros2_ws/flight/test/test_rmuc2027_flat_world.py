@@ -20,7 +20,7 @@ def numbers(node,key='pose'):
 def test_flat_export(tmp_path,kind):
     plan = dict(terrain='flat',name='test',team='red',start=dict(x=1.,y=-1.,yaw=45.),
                 target=dict(kind=kind,x=-3.,y=.25,z=1.4,yaw=-90.) if kind else None,
-                radar=dict(x=3.,y=2.,z=.85,yaw=90.) if kind else None,
+                radar=dict(x=3.,y=2.,z=.85,yaw=90.),
                 points=[dict(x=0.,y=1.,h=.4,speed=1.,hold=0.)])
     path = flat.buildWorld(plan,tmp_path)
     assert path==tmp_path/'world.sdf'
@@ -29,8 +29,8 @@ def test_flat_export(tmp_path,kind):
     assert not w.findall('.//uri')
     assert all(p.get('filename').startswith('gz-sim-') for p in w.findall('.//plugin'))
     models = {m.get('name'):m for m in w.findall('model')}
-    assert models.keys()==({'aircraft_175g','ground'}|
-                           ({kind+'_plate','radar_panels'} if kind else set()))
+    assert models.keys()==({'aircraft_175g','ground','radar_panels'}|
+                           ({kind+'_plate'} if kind else set()))
     m = models['aircraft_175g']
     assert sum(float(x.text) for x in m.findall('link/inertial/mass'))==pytest.approx(.175)
     assert numbers(m)==pytest.approx([1.,-1.,.0298814352246,0.,0.,pi/4])

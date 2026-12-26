@@ -1,0 +1,53 @@
+#!/usr/bin/env -S python3 -s
+"""从本机标定和 route.v1 启动航点计算。默认只记录候选指令。"""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
+    parser.add_argument('--route', type=Path, required=True)
+    parser.add_argument('--profile', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--replay', type=Path)
+    source.add_argument('--ros', action='store_true')
+    parser.add_argument('--frames', type=int)
+    parser.add_argument('--publish-to', metavar='FCU_URL', help='verify MAVROS endpoint and stream attitude')
+    parser.add_argument('--allow-hardware', action='store_true', help='enable a non-loopback MAVROS endpoint')
+    parser.add_argument('--reliable-images', action='store_true', help='require reliable front and down image publishers')
+    args, rosArgs = parser.parse_known_args()
+    if args.reliable_images and not args.ros:
+        parser.error('--reliable-images requires --ros')
+    if args.publish_to is not None and (not args.publish_to.strip() or not args.ros or args.frames is not None or rosArgs):
+        parser.error('--publish-to requires --ros without --frames or remapping')
+    if args.allow_hardware and not args.publish_to:
+        parser.error('--allow-hardware requires --publish-to')
+    if rosArgs and (not args.ros or rosArgs[0] != '--ros-args'):
+        parser.error('unexpected arguments')
+    if args.frames is not None and (not args.ros or args.frames < 1):
+        parser.error('--frames requires --ros and a positive integer')
+    base = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(base if (base/'onboard').is_dir() else base/'boom_birds_bringup/flight'))
+    from onboard.rmuc2027_profile import configuredFlight
+    from onboard.rmuc2027_stream import FlightStream, replayFrames
+    package = json.loads(args.route.read_text(encoding='utf-8-sig'))
+    profile = json.loads(args.profile.read_text(encoding='utf-8-sig'))
+    args.out.mkdir(parents=True)
+    with configuredFlight(package, profile, args.out, replay=bool(args.replay)) as port:
+        with (args.out/'candidates.jsonl').open('x') as log:
+            stream = FlightStream(port, profile, args.out, log)
+            if args.ros:
+                from onboard.rmuc2027_ros import listen
+                listen(stream, args.frames, rosArgs, fcuUrl=args.publish_to, hardware=args.allow_hardware,
+                       reliableImages=args.reliable_images)
+            else:
+                replayFrames(stream, args.replay)
+            mode = 'MAVROS' if args.publish_to else 'dry-run'
+            print(f'{stream.count} frames, {mode}, {args.out}')
+
+
+if __name__ == '__main__':
+    main()

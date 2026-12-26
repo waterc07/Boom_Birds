@@ -131,29 +131,36 @@ def residual(board,obs,pose,lever):
     return float(np.sqrt(np.mean(np.sum((uv-obs.pixels)**2,axis=1))))
 
 
+def position3d(board, obs, attitude, lever):
+    """曝光姿态为场地系 yaw、pitch、roll。七条视线最小二乘求机体 XYZ，不输入位置。"""
+    if (obs.span < 55. or obs.pixels.shape != (7,2) or not np.isfinite(obs.pixels).all()
+            or not np.isfinite(attitude).all() or not np.isfinite(lever).all()):
+        return None
+    rot = Rotation.from_euler('ZYX', attitude).as_matrix()
+    rays = np.column_stack([np.full(7,camera.FOCAL),camera.CENTER-.5-obs.pixels]) @ rot.T
+    rays /= np.linalg.norm(rays, axis=1)[:,None]
+    # 每个圆心到相机的向量在视线法平面上的投影应为零。
+    planes = np.eye(3)-rays[:,:,None]*rays[:,None,:]
+    normal = planes.sum(0)
+    if np.linalg.eigvalsh(normal)[0] < .012:
+        return None
+    eye = np.linalg.solve(normal, np.einsum('ijk,ik->j', planes, board.world()))
+    view = eye-board.center
+    if view@board.normal < .58*np.linalg.norm(view):
+        return None
+    xyz = eye-rot@lever
+    rms = residual(board,obs,np.r_[xyz,attitude],lever)
+    return (xyz,rms) if rms < .95 else None
+
+
 def position(board,obs,pose,lever):
-    """给定曝光姿态，用七条方位射线解水平位置。高度只参与重投影检查。"""
-    if (obs.span<55. or obs.pixels.shape!=(7,2) or not np.isfinite(obs.pixels).all()
-            or not np.isfinite(pose).all()):
+    """保留水平定位接口。独立高度参考必须通过原重投影检查。"""
+    solution = position3d(board,obs,pose[3:],lever)
+    if solution is None:
         return None
-    rot = Rotation.from_euler('ZYX',pose[3:]).as_matrix()
-    rays = np.column_stack([np.full(7,camera.FOCAL),camera.CENTER-.5-obs.pixels])@rot.T
-    axes = np.column_stack([-rays[:,1],rays[:,0]])
-    axes /= np.linalg.norm(axes,axis=1)[:,None]
-    normal = axes.T@axes
-    if np.linalg.eigvalsh(normal)[0]<.012:
-        return None
-    centers = board.world()[:,:2]-(rot@lever)[:2]
-    xy = np.linalg.solve(normal,axes.T@(centers*axes).sum(axis=1))
-    candidate = pose.copy()
-    candidate[:2] = xy
-    view = candidate[:3]+rot@lever-board.center
-    if view@board.normal<.58*np.linalg.norm(view):
-        return None
-    rms = residual(board,obs,candidate,lever)
-    if not rms<.95:
-        return None
-    return xy,rms
+    xyz,_ = solution
+    rms = residual(board,obs,np.r_[xyz[:2],pose[2:]],lever)
+    return (xyz[:2],rms) if rms < .95 else None
 
 
 class RadarAid:
@@ -187,15 +194,20 @@ class RadarAid:
         if obs is None:
             return finish('absent')
         row['span'] = obs.span
-        if (stage not in ('out','home','back_entry') or not nav.locked
+        if (stage not in ('out','home','back_entry','attack') or not nav.locked
                 or min(nav.lastFlow,nav.lastAlt)<t-.12 or t-nav.lastTag<.25):
             return finish('guard')
         prior = pose.copy()
         prior[:4] += nav.shift-shift
-        solution = position(self.board,obs,prior,self.lever)
+        solution = position3d(self.board,obs,prior[3:],self.lever)
         if solution is None:
             return finish('geometry')
-        xy,rms = solution
+        xyz,rms3d = solution
+        row.update(xyz_m=xyz.tolist(),rms3d_px=rms3d,z_error_m=float(xyz[2]-prior[2]))
+        xy = xyz[:2]
+        rms = residual(self.board,obs,np.r_[xy,prior[2:]],self.lever)
+        if not rms < .95:
+            return finish('height')
         delta = xy-prior[:2]
         row.update(xy=xy.tolist(),prior=prior[:4].tolist(),rms=rms)
         if np.linalg.norm(delta)>.35:

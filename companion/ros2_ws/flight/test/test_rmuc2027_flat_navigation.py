@@ -13,7 +13,7 @@ from control.rmuc2027_flight_core import FlightCore
 @pytest.fixture
 def flight():
     plan=dict(terrain='flat',name='simple',team='blue',start=dict(x=1,y=2,yaw=0),
-              points=[dict(x=3,y=2,h=.9,speed=1.2,hold=0)],target=None,radar=None)
+              points=[dict(x=3,y=2,h=.9,speed=1.2,hold=0)],target=None,radar=dict(x=6.,y=2.5,z=1.3,yaw=180.))
     return FlatNavigation(plan,.4,.03)
 
 

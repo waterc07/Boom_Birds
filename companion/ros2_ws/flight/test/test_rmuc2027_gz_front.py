@@ -213,12 +213,13 @@ def test_front_rate_follows_lowest_waypoint(tmp_path,monkeypatch,heights,hz):
     from simulation.rmuc2027_gz_front import prepare
     monkeypatch.setattr('simulation.gazebo_render.configurePacing',lambda world: None)
     monkeypatch.setattr('simulation.rmuc2027_scene_upgrade.upgrade',lambda *args:{})
-    world = ET.fromstring("""<world><model name="rmuc2027_venue"/>
+    world = ET.fromstring("""<world><model name="rmuc2027_venue"><link name="hall"/></model>
         <model name="aircraft_175g"><link><sensor name="left"><update_rate/>
         <camera><image><format/></image></camera></sensor></link></model>
         <plugin name="gz::sim::systems::Sensors"><render_engine/></plugin></world>""")
     (tmp_path/'mission.json').write_text(json.dumps(dict(points=[dict(h=h) for h in heights])))
     prepare(world,None,tmp_path)
+    assert len(world.findall(".//link[@name='hall']/collision")) == 4
     assert int(world.findtext('.//update_rate'))==hz
     assert json.loads((tmp_path/'scene.json').read_text())['front_hz']==hz
 

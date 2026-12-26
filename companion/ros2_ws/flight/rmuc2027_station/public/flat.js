@@ -110,7 +110,6 @@ function render(){
   $('name').value=mission.name;
   $('team').value=mission.team;
   $('kind').value=mission.target?.kind||'';
-  $('radarEnabled').checked=!!mission.radar;
   $('standoff').hidden=!mission.target;
   for(const key of ['start','target','radar'])fields(key,mission[key]);
   chooseMode(mode);
@@ -124,10 +123,6 @@ $('kind').onchange=()=>{
   mission.target=$('kind').value?target:null;
   if(mission.target)target.kind=$('kind').value;
   mode=mission.target?'target':'points';render();
-};
-$('radarEnabled').onchange=()=>{
-  mission.radar=$('radarEnabled').checked?radar:null;
-  mode=mission.radar?'radar':'points';render();
 };
 function appendPoint(x,y){
   const points=mission.points;
@@ -180,7 +175,7 @@ $('save').onclick=()=>{
 $('load').onclick=()=>{
   const p=presets()[$('saved').value];
   if(!p)return updateSaved();
-  mission=p;target=p.target||{...defaultTarget};radar=p.radar||{...defaultRadar};
+  mission=p;target=p.target||{...defaultTarget};radar=mission.radar=p.radar||{...defaultRadar};
   index=0;mode='points';render();
 };
 
@@ -478,7 +473,7 @@ globalThis.routeMode?.bindImport({
   ready:()=>!live&&!pending,
   status,
   apply:p=>{
-    mission=p;target=p.target||{...defaultTarget};radar=p.radar||{...defaultRadar};
+    mission=p;target=p.target||{...defaultTarget};radar=mission.radar=p.radar||{...defaultRadar};
     index=0;mode='points';render();
     status('已导入「'+p.name+'」。未启动飞行。');
   }
@@ -492,7 +487,7 @@ function reconnect(){
   try{saved=JSON.parse(sessionStorage.getItem(ACTIVE))}catch{return}
   if(!saved?.mission||!/^[0-9a-f]{24}$/.test(saved.id))return;
   mission=saved.mission;
-  target=mission.target||{...defaultTarget};radar=mission.radar||{...defaultRadar};
+  target=mission.target||{...defaultTarget};radar=mission.radar=mission.radar||{...defaultRadar};
   render();
   run={id:saved.id,frames:[],duration:0};
   live=true;busy(false);

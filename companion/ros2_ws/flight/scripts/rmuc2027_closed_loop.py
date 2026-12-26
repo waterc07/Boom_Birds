@@ -15,18 +15,21 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from navigation.rmuc2027_navigation import sampleImu as simImu
-from simulation.rmuc2027_sih import Vehicle, DOCK
+from simulation.sih.rmuc2027_sih import Vehicle, DOCK
 from perception.rmuc2027_downward import Downward
 from perception.rmuc2027_live_vio import LiveVio
-from simulation.rmuc2027_front_render import FrontRenderer
+from simulation.sensors.rmuc2027_front_render import FrontRenderer
 from perception.rmuc2027_edge_fit import EdgeMap
 from navigation.rmuc2027_relock import relock
 from navigation.rmuc2027_recovery import Mission, Navigator, angles
 from navigation.rmuc2027_track import relockEvidence, competingYaw
 
+from config.runtime import resource
+
+
 LOCAL = Path.home()/'workspace/Boom_Birds-local'
-TRACK = LOCAL/'bb_data/rmuc2027-track-20261220-01'
-OLD = LOCAL/'bb_data/rmuc2027-landmark-20261220-01'
+TRACK = resource('track')
+OLD = resource('landmark')
 
 
 @contextmanager

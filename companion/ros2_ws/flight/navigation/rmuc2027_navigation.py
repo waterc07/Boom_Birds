@@ -9,9 +9,10 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from control.rmuc2027_flight_core import REFERENCE_HOVER
-from mission.rmuc2027_guidance import (rangeGeometry, retrySeed,
+from navigation.rmuc2027_fusion import (rangeGeometry, retrySeed,
                               retryVelocity, seedAfterLoss, slope)
 from navigation.rmuc2027_recovery import angles
+from navigation.rmuc2027_shock import ShockRecovery
 from perception.rmuc2027_seed_vio import estimateVector
 from navigation.rmuc2027_track import wrap
 
@@ -84,7 +85,6 @@ class FrontInput:
         return atExposure(self.history,stamp), image
 
 def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, radar=False):
-    from evaluation.rmuc2027_overlays import FrontTracks
     gray = cv2.cvtColor(image,cv2.COLOR_RGB2GRAY) if image.ndim == 3 else image
     state = None
     if imu is not None:
@@ -100,18 +100,8 @@ def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, 
         result += (detect(gray,*capture[1][4:]),)
     if path is None and not hasattr(front,'_trackOverlay') and getattr(front,'log',None) is None:
         return result
-    if not hasattr(front, '_trackOverlay'):
-        front._trackOverlay = FrontTracks()
-    front._trackOverlay.update(capture[0],state)
-    if path:
-        raw = cv2.cvtColor(image,cv2.COLOR_RGB2BGR) if image.ndim == 3 else image
-        if not cv2.imwrite(str(path),raw):
-            raise OSError(path)
-        if radar and result[3] is not None:
-            front._trackOverlay.record['radar_pixels'] = result[3].pixels.tolist()
-        front._trackOverlay.save(path,raw)
-        if getattr(front,'review',None) is not None:
-            front.review.submit(path,capture[0],raw)
+    from evaluation.rmuc2027_overlays import recordFrame
+    recordFrame(front, image, capture, state, result, radar, path)
     return result
 
 
@@ -125,6 +115,7 @@ class NavigationRuntime:
         self.root, self.recorded, self.gap = root, recorded, gap
         self.cold = cold
         self.radar = radar
+        self.shock = ShockRecovery() if hasattr(mission, "beginShock") else None
         self.launchPending = guarded
         self.nextImg = self.lastImg = 0.
         self.frame = self.skipped = self.trackCount = 0
@@ -179,6 +170,8 @@ class NavigationRuntime:
             self.lastImg = t-.01
         self.lastTick = t
         height,touch_range = rangeGeometry(self.airframe,obs,attitude)
+        if self.shock:
+            self.shock.observe(self, data, obs)
         nav.lowPassage = bool(plan and mission.stage in ('out','home','back_entry') and
                               mission.targetZ-mission.base_z < .45)
         nav.slopeCheck = bool(self.slopeMap and plan and (mission.customBoxes or not moving) and
@@ -187,7 +180,19 @@ class NavigationRuntime:
         nav.surveyHover = bool(plan and 'observe' in plan and mission.stage=='out'
                                and mission.inside is not None and mission.holdAngle)
         accel = samples[:,4:7].mean(0)
+        if mission.stage == 'stabilize' and not self.shock.quiet:
+            accel = attitude.T @ np.array([0.,0.,9.80665])
         cold = self.cold
+        if (cold and cold.clearAt is None and getattr(mission,'shockActive',False)
+                and mission.stage == 'settle' and mission.resetAt is None
+                and not mission.retreating and t-max(mission.since,mission.searchSince) > (7. if mission.crossChecked else 4.5)
+                and np.linalg.norm(nav.vel) < .20 and t-nav.lastFlow < .12 and t-nav.lastAlt < .12):
+            mission.firstFrame = mission.scanRetry = mission.mapReadyAt = None
+            mission.crossChecked = False
+            mission.confirm = 0
+            mission.coldStart = True
+            mission.record(t, 'shock_global')
+            cold.clear(self, data, obs)
         if cold and cold.checking and obs.get('tag') is not None:
             # 首个盲解仍待复核。已知板心不能参与两帧之间的运动估计。
             obs = dict(obs,tag=None)
@@ -196,6 +201,8 @@ class NavigationRuntime:
             nav.processDown(t,obs,attitude,accel,relativeFloor=cold.floor)
         else:
             nav.processDown(t,obs,attitude,accel,mission.stage=='boot')
+        if getattr(mission, 'shockActive', False) and not mission.crossChecked and not (cold and cold.blind):
+            self.shock.rangeRate(data, height, nav)
         if plan and nav.flowRejectedAt==t:
             mission.record(t,'hover_flow_rejected')
         if mission.stage=='boot':
@@ -213,6 +220,7 @@ class NavigationRuntime:
         else:
             mapper.poll(t,mission,nav)
         lost,dark = outage
+        lost = lost or mission.stage == "stabilize"
         if gap and gap.blocked:
             lost = True
         if self.pending and self.pending.done():
@@ -258,7 +266,7 @@ class NavigationRuntime:
                         mission.online=True
                         # 前视曝光早于取帧，断流边界和 inputs.csv 都用相机时间。
                         mission.status.append([stamp,'camera_on' if mission.mode=='camera' else 'vio_on',''])
-                    stableView = (getattr(mission,'activeHeading',None) is None
+                    stableView = ((getattr(mission,'activeHeading',None) is None and not getattr(mission,'shockActive',False))
                                   or (mission.crossChecked and mission.confirm>=3))
                     if (stableView and mission.firstFrame is not None
                             and (not cold or (not cold.blind and cold.ready()))):
@@ -324,6 +332,8 @@ class NavigationRuntime:
             roll,pitch,heading,thrust = m.control(data.stamp,nav,up=up)
         else:
             roll,pitch,heading,thrust = m.control(data.stamp,nav)
+        if m.stage == 'stabilize' and not self.shock.velocityKnown:
+            roll = pitch = 0.
         self.heading = heading
         return roll,pitch,wrap(heading-nav.yawOffset),thrust*self.airframe.hover/REFERENCE_HOVER
 

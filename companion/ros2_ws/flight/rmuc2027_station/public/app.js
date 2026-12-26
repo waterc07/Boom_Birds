@@ -51,8 +51,8 @@ const editor=planner({
     pendingMission=startRequest(mission);
     dialogMode(true);
     if(mission.observe){
-      set('runHeadline',sideName(mission.team)+' P01 → '+targetName(mission.observe,mission.team)+'观测');
-      set('runText',(mission.manual?'沿途 '+mission.crossing.length+' 个箱体，TMF8829 含噪声和延迟。':'')+'前视单目在飞行中识别装甲板。识别框仅供监看，飞机沿航线前往观测点，停留结束自动回 P01 降落。');
+      set('runHeadline',sideName(mission.team)+' P01 → '+targetName(mission.observe,mission.team)+(mission.attack?'装甲板攻击':'观测'));
+      set('runText',(mission.manual?'沿途 '+mission.crossing.length+' 个箱体，TMF8829 含噪声和延迟。':'')+(mission.attack?'前视单目抵近识别装甲板。停留 5.1 s 后沿视线后退留出加速段，再直冲所选装甲板；撞击速度须至少 3 m/s。':'前视单目在飞行中识别装甲板。识别框仅供监看，飞机沿航线前往观测点，停留结束自动回 P01 降落。'));
     }else set('runText',mission.manual?'自定义航线，'+mission.crossing.length+' 个箱体。TMF8829 含噪声和延迟。'+(closed?'按航点回库。':'到末点后沿原航线返航。'):mission.moving?(mission.crossing?'EGO-Planner · 三箱场景，TMF8829 含噪声和传输延迟。':'EGO-Planner · 旧版移动箱体。')+'经过第 2 点后直飞 P01 并降落，解锁至自动上锁计时。':closed?'按标注航线飞回 P01，末点对准并降落。':'到达末点后沿原航线返回 P01 并降落。');
     if(mission.radar_board===true)$('runText').textContent+=' 前视单目将使用'+sideName(mission.team)+'雷达双板辅助定位。';
     if(warning){
@@ -224,10 +224,10 @@ function updateHistory(){
   }
   $('cases').replaceChildren(...data.map(r=>{
     const tr=document.createElement('tr'),s=r.summary||{};
-    const legacy=legacySurvey(r.mission),survey=r.mission?.observe;
-    const passed30=survey?s.observation_wall30===1:s.success_30;
+    const legacy=legacySurvey(r.mission),survey=r.mission?.observe,attack=r.mission?.attack===true;
+    const passed30=attack?s.attack_ok===1:survey?s.observation_wall30===1:s.success_30;
     const recovery=survey?s.survey_recovery_s??s.recovery_s:s.recovery_s;
-    const completed=passed30?'通过':!s.success?'未通过':survey?'完成 · 30 s 未达标':'完成 · 超时';
+    const completed=attack?(s.attack_ok===1?'攻击通过':s.attack_ok===0?'攻击未通过':'等待判读'):passed30?'通过':!s.success?'未通过':survey?'完成 · 30 s 未达标':'完成 · 超时';
     const fields=moving?[liveID(r),liveState(r.state)?'运行中':verdict(s),continuity(s),
       fmt(100*(s.moving_margin_m??NaN),1),fmt(s.tmf_detection_m),fmt(s.tmf_boxes,0),fmt(s.peak_speed),
       syncResult(s),fmt(s.course_p95_deg,1),fmt(s.turn_p95_deg,1),

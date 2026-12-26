@@ -26,8 +26,8 @@ def classify(target,estimate):
 
 
 def infer(args):
-    from perception.rmuc2027_scene_vision import loadScene
-    from simulation.rmuc2027_airframe175 import select
+    from simulation.worlds.rmuc2027_scene_vision import loadScene
+    from simulation.airframes.rmuc2027_airframe175 import select
     from perception import rmuc2027_edge_fit as ef
     from navigation.rmuc2027_global import GlobalRetriever
     start=perf_counter()

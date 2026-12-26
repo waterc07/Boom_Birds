@@ -55,14 +55,17 @@ class ColdFlight:
     def clearDepth(depth):
         if depth is not None:
             # 保留 TMF 原始输入和时延队列，越过坐标系切换的迟到回波没有可配对位姿。
-            depth.input.history.clear()
-            depth.input.controller.clearHistory()
+            source = getattr(depth, 'input', depth)
+            source.history.clear()
+            source.controller.clearHistory()
 
     def clear(self, runtime, data, sample):
         """记录最后一帧有效导航后立即清空。下一控制周期不再持有场地位姿。"""
         t, attitude = data.stamp, data.attitude
         m, nav, mapper = runtime.mission, runtime.nav, runtime.mapper
-        if t!=m.fault or not m.injected or self.clearAt is not None:
+        fallback = (getattr(m, 'shockActive', False) and m.stage == 'settle'
+                    and m.resetAt is None and m.fault < t)
+        if self.clearAt is not None or (not fallback and (t!=m.fault or not m.injected)):
             raise RuntimeError('unexpected blind reset')
         self.clearAt = t
         self.retiring = runtime.pool.submit(retireVio, runtime.pending, runtime.vio)
@@ -305,7 +308,14 @@ class ScanningFlight(ColdFlight):
     def blind(self):
         return self.checking
 
+    direction = 1.
+
     def clear(self, runtime, data, sample):
+        m, nav = runtime.mission, runtime.nav
+        # 清空前只选扫描方向。贴近边线先向场内转，盲检索不接收该位置或航向。
+        if getattr(m,'shockActive',False) and np.any(np.abs(nav.pos[:2]) > [12., 5.5]):
+            inward = np.arctan2(-nav.pos[1], -nav.pos[0])
+            self.direction = -1. if wrap(inward-nav.yaw)<0 else 1.
         super().clear(runtime,data,sample)
         self.views = []
         self.poses = []
@@ -319,7 +329,7 @@ class ScanningFlight(ColdFlight):
         if self.attempts == 0:
             return True
         return (self.attempts < self.count and m.stage=='settle'
-                and abs(wrap(local[3]-m.scanYaw-self.attempts*self.step)) < .065)
+                and abs(wrap(local[3]-m.scanYaw-self.direction*self.attempts*self.step)) < .065)
 
     def poll(self,runtime,t,distance):
         super().poll(runtime,t,distance)
@@ -338,7 +348,7 @@ class ScanningFlight(ColdFlight):
         pending = int(self.job is not None and self.fixedAt is not None)
         goal = min(self.attempts-pending,self.count-1)*self.step
         self.travel = min(goal,self.travel+self.rate*dt)
-        m.activeHeading = m.scanYaw+self.travel
+        m.activeHeading = m.scanYaw+self.direction*self.travel
 
     def turn(self,i,j):
         return wrap(self.poses[j][3]-self.poses[i][3])
@@ -364,7 +374,7 @@ class ScanningFlight(ColdFlight):
         mapper.events.append(dict(t=t,stamp=task['stamp'],stage='search',source='global',reason=reason,
                                   second=second,support=int(result.get('support') or 0),
                                   residual=result.get('residual'),proposal_only=True))
-        m.record(t,'global_scan',round(float(np.degrees((self.attempts-1)*self.step)),1))
+        m.record(t,'global_scan',round(float(np.degrees(self.direction*(self.attempts-1)*self.step)),1))
         if not accepted:
             return
         if not second:
@@ -378,9 +388,12 @@ class ScanningFlight(ColdFlight):
         delta = difference(first[:4],pose[:4],self.turn(i,j),self.motion(i,j))
         self.align(runtime,pose,local)
         self.verifiedAt = m.scanAt = m.refineAt = m.viewSince = t
+        if getattr(m,'shockActive',False):
+            # 已用光流补偿至当前周期。仅允许恢复同平面测高，不计入局部配准的确认次数。
+            nav.verifiedPoseAt = t
         m.scanYaw = wrap(m.scanYaw+nav.yawOffset)
         m.extraSweep = j*self.step
-        m.scanSign = 1.
+        m.scanSign = self.direction
         m.activeHeading = m.commandYaw = m.scanYaw+m.sweep
         if mapper.edges is not None:
             m.viewJob = runtime.pool.submit(rankViews,mapper.edges,nav.pos.copy(),m.activeHeading)

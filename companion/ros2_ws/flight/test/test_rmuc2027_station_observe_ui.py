@@ -29,7 +29,7 @@ export function stampsFor(run){flight=run;rows=run.rows;events();return stamps}
 import assert from 'node:assert/strict';
 import {planner} from './planning.js';
 import {fixedRoute,startRequest,observationState} from './observe.js';
-const route=kind=>({name:'巡检',observe:kind,observe_side:'red',fault:0,gap:2.2,
+const route=kind=>({radar_board:true,name:'巡检',observe:kind,observe_side:'red',fault:0,gap:2.2,
     points:[{x:1,y:2,h:.5,speed:1,hold:.9,yaw:0}]});
 const items=new Map();
 function element(dataset={}){
@@ -67,11 +67,11 @@ const click=name=>get(name).onclick();
 
 def test_draft_unchanged_and_map_read_only(run):
     run("""
-const draft={name:'手动草稿',points:[{x:2,y:2,h:.58,speed:1,hold:.2}],fault:0,gap:2.2};
+const draft={radar_board:true,name:'手动草稿',points:[{x:2,y:2,h:.58,speed:1,hold:.2}],fault:0,gap:2.2};
 await edit.open(draft);
 await click('addPoint');
 await post.onclick();
-assert.deepEqual(checks,[{observe:'outpost'}]);
+assert.deepEqual(checks,[{observe:'outpost',radar_board:true}]);
 assert.equal(get('inspectionPath').children.length,3);
 assert.match(get('inspectionLabel').textContent,/红方前哨站/);
 assert.match(get('inspectionPath').children[0].children[1].textContent,/蓝方起飞/);
@@ -81,10 +81,10 @@ assert.match(canvas['aria-label'],/只读/);
 const e={pointerId:1,button:0,clientX:16,clientY:18,type:'pointerup'};
 canvas.onpointerdown(e);canvas.onpointerup(e);
 await click('runPlan');
-assert.deepEqual(sent[0].m,{observe:'outpost'});
+assert.deepEqual(sent[0].m,{observe:'outpost',radar_board:true});
 assert.equal(sent[0].len,2*Math.hypot(1-.8980256616,2-1.0253048822));
 await base.onclick();await click('runPlan');
-assert.deepEqual(sent[1].m,{observe:'base'});
+assert.deepEqual(sent[1].m,{observe:'base',radar_board:true});
 await click('restoreDraft');
 assert.equal(get('planName').value,draft.name);
 assert.equal(get('pointList').children.length,2);
@@ -103,7 +103,7 @@ handler=async()=>({mission:route('outpost')});
 await post.onclick();
 release({mission:route('base')});await slow;
 await click('runPlan');
-assert.deepEqual(sent[0].m,{observe:'outpost'});
+assert.deepEqual(sent[0].m,{observe:'outpost',radar_board:true});
 handler=()=>new Promise(resolve=>{release=resolve});
 const pending=click('runPlan');
 edit.close();
@@ -128,7 +128,7 @@ const changed=route('base');changed.points[0].hold=1.2;
 handler=async()=>({mission:changed});
 await click('runPlan');assert.equal(sent.length,0);
 assert.match(get('feedback').textContent,/已更新/);
-await click('runPlan');assert.deepEqual(sent[0].m,{observe:'base'});
+await click('runPlan');assert.deepEqual(sent[0].m,{observe:'base',radar_board:true});
 """)
 
 
@@ -157,7 +157,7 @@ assert.doesNotMatch(result.label,/红方基地|观测通过|30 s 内通过/);
 await base.onclick();
 assert.match(get('inspectionLabel').textContent,/红方基地/);
 assert.equal(get('runPlan').disabled,false);
-assert.deepEqual(checks,[{observe:'base'}]);
+assert.deepEqual(checks,[{observe:'base',radar_board:true}]);
 """)
 
 def test_live_and_recorded_outcomes(run):
@@ -319,7 +319,7 @@ assert.equal(frames.size,0);
 await click('previewSurvey');await click('previewSurvey');assert.equal(frames.size,1);
 await manual.onclick();assert.equal(frames.size,0);
 assert.equal(get('previewPhase').textContent,'');
-assert.deepEqual(checks,[{observe:'outpost'}]);assert.deepEqual(sent,[]);
+assert.deepEqual(checks,[{observe:'outpost',radar_board:true}]);assert.deepEqual(sent,[]);
 """)
 
 

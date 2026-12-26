@@ -2,10 +2,11 @@
 # 传入已生成的 OpenVINS 配置，同时跑 flight 和通用工具回归。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-build="${BB_BUILD_ROOT:-$HOME/workspace/Boom_Birds-local/bb_build}"
-runtime="$build/runtime/install"
-export BB_LIVE_VIO_EXE="${BB_LIVE_VIO_EXE:-$build/rmuc2027-recovery-20261220-01/vio/live_vio}"
-export BB_SEED_EXE="${BB_SEED_EXE:-$build/rmuc2027-autopath-20261220-01/vio/seed_vio}"
+paths=$(python3 -Bs config/runtime.py runtime recovery autopath)
+mapfile -t paths <<< "$paths"
+runtime="${paths[0]}/install"
+export BB_LIVE_VIO_EXE="${BB_LIVE_VIO_EXE:-${paths[1]}/vio/live_vio}"
+export BB_SEED_EXE="${BB_SEED_EXE:-${paths[2]}/vio/seed_vio}"
 export BB_SEED_CONFIG="${BB_SEED_CONFIG:?set BB_SEED_CONFIG to an absolute estimator_config.yaml path}"
 export BB_LIVE_VIO_CONFIG="${BB_LIVE_VIO_CONFIG:-$BB_SEED_CONFIG}"
 for file in "$BB_SEED_CONFIG" "$BB_LIVE_VIO_CONFIG" "$BB_LIVE_VIO_EXE" "$BB_SEED_EXE"; do

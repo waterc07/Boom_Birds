@@ -4,7 +4,7 @@
 
 ## 目录与状态
 
-各源码包的职责与内部结构见 [源码模块导航](src/README.md)。
+各源码包的职责与内部结构见 [源码模块导航](src/README.md)。27UC、空地和机载航点计算使用 [flight](flight/README.md) 的 Python 入口，独立于 ROS 2 launch。
 
 - [src/stereo_depth](src/stereo_depth/README.md)：双目运行库、原生计算核和自动测试；默认标定随包安装，深度发布节点位于 [boom_birds_sensing](src/boom_birds_sensing/README.md)。
 - `src/open_vins/`：个人 fork `https://github.com/waterc07/open_vins`，初始检出 master。
@@ -31,6 +31,7 @@
 | 接口、感知、控制、编排、双目库 | `src/boom_birds_{interfaces,sensing,control,bringup}`、`src/stereo_depth` | 安装 |
 | 规划与 VIO | 固定 gitlink 的 `src/ego-planner-swarm`、`src/open_vins` | 只构建主链依赖，关闭独立生成器、仿真和诊断目标 |
 | 合成场景、SIH/SITL/Gazebo、TEST-ONLY 配置 | `src/boom_birds_sim` | 不安装 |
+| 27UC、空地、飞行台与机载航点接口 | [flight](flight/README.md) | bringup 安装[机载航点计算](flight/README.md#机载航点计算)，不安装网页和仿真 |
 | 旧模块与 launch 兼容转发 | `src/boom_birds_nav` | 不安装；开发环境保留 |
 | 单元/集成回归与样例 | 各模块 `test/`、`test/fixtures/` | 不安装 |
 | 标定采集/求解、噪声、回放与预览 | [tools](tools/README.md) | 不安装 |
@@ -344,7 +345,7 @@ bash companion/ros2_ws/tools/check_offline.sh \
   --exclude-groups navigation,map_behavior,trajectory_validation
 ```
 
-GitHub 日志中 `Build` 与 `Offline checks` 分开记录。脱机检查失败时，从 `offline-report` 下载 `offline/report.json` 和对应组日志。
+GitHub 在构建前单独运行 [flight 轻量回归](flight/scripts/test_portable.sh)，结果在 `ci-report/flight.xml`。`Build` 与 `Offline checks` 分开记录。脱机检查失败时，从 `offline-report` 下载 `offline/report.json` 和对应组日志。
 
 MAVLink 的 WSL 已验证 Python 版本列在 `requirements-mavlink.txt`。
 新环境安装到工作空间 venv；不要用 pip 替换 ROS 所用的系统 NumPy/OpenCV：

@@ -31,6 +31,12 @@ def px4Target(stamp, control, yawFeed=None, *, offset=0.):
     return AttitudeTarget(stamp,tuple(np.roll(q,1)),float(thrust),rate)
 
 
+def groundTarget(stamp, attitude):
+    """解锁前保持当前局部航向，推力为零。输入为 PX4 局部 FLU 姿态。"""
+    yaw = np.arctan2(attitude[1,0], attitude[0,0])
+    return px4Target(stamp, (0., 0., yaw, 0.))
+
+
 class FlightCore:
     def __init__(self,hover=REFERENCE_HOVER):
         if not 0.<hover<.78:

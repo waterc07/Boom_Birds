@@ -1,0 +1,16 @@
+{
+  "autopath": "bb_build/rmuc2027-autopath-20261220-01",
+  "ego": "bb_build/rmuc2027-ego-moving-20261220-01",
+  "gpu": "bb_build/rmuc2027-gpu-20261220-01",
+  "global_index": "bb_build/rmuc2027-global-20261221-01",
+  "overlap": "bb_build/rmuc2027-overlap-20261220-01",
+  "realtime": "bb_build/rmuc2027-realtime-20261220-01",
+  "recovery": "bb_build/rmuc2027-recovery-20261220-01",
+  "runtime": "bb_build/runtime",
+  "clearance": "bb_data/rmuc2027-recovery-20261220-01",
+  "landmark": "bb_data/rmuc2027-landmark-20261220-01",
+  "track": "bb_data/rmuc2027-track-20261220-01",
+  "vision": "bb_data/rmuc2027-vision-v1-20261220-01",
+  "heading": "bb_data/rmuc2027-heading-20261220-01",
+  "px4": "~/workspace/PX4-Autopilot/build/px4_sitl_default"
+}

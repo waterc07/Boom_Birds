@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 station="$(pwd -P)"
-batch="$HOME/workspace/Boom_Birds-local/bb_data/rmuc2027-vision-v1-20261220-01"
+batch=$(python3 -Bs "$station/../config/runtime.py" vision)
 unit=boom-birds-station-8765
 url=http://127.0.0.1:8765
 ours() {
@@ -15,8 +15,11 @@ case "${1:-serve}" in
         if ours; then echo "$url"; exit 0; fi
         test -s "$batch/station-assets/arena.bin"
         # Keep wsl.exe attached. User units alone do not keep a WSL distribution alive.
+        defaults=$(python3 -Bs "$station/../config/runtime.py" profile seed)
+        mapfile -t defaults <<< "$defaults"
         exec systemd-run --user --wait --setenv=DISPLAY --setenv=WAYLAND_DISPLAY \
-            --setenv="BB_SENSOR_PROFILE=${BB_SENSOR_PROFILE:-nominal}" --setenv="BB_SENSOR_SEED=${BB_SENSOR_SEED:-27}" \
+            --setenv="BB_SENSOR_PROFILE=${BB_SENSOR_PROFILE:-${defaults[0]}}" --setenv="BB_SENSOR_SEED=${BB_SENSOR_SEED:-${defaults[1]}}" \
+            --setenv="BB_FLIGHT_PATHS=${BB_FLIGHT_PATHS:-}" --setenv="BB_BUILD_ROOT=${BB_BUILD_ROOT:-}" \
             --unit="$unit" --collect --working-directory="$station" \
             /usr/bin/python3 -Bs "$station/server.py" --batch "$batch" --port 8765
         ;;

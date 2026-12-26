@@ -19,10 +19,10 @@ bash "$station/station.sh" serve
 Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.cmd`。默认打开[空地测试](http://127.0.0.1:8765/flat.html)，参数 `--uc` 打开原规划页，`--check` 只启动并检查。需要本机 Ubuntu-24.04、已构建的 175 g 模型、PX4 和 Gazebo。页面顶部切换场地，空地方案单独保存在当前浏览器。
 
 1. 选「起飞点」后点地图或填坐标。28 × 15 m 的空地中心为原点，东为 +X、北为 +Y，东向 0°，逆时针为正。起飞点兼作回库点。空地不加载 UC 机构、高台、P01 或边线地图。
-2. 可选基地或前哨站静态训练板，可独立开关雷达双板。板位 Z 为板面中心距地高度，双板取两板中心连线中点，朝向为印刷面法向。空地高度与赛场安装限制分开。可仅设置航点，或仅选观测板。
+2. 可选基地或前哨站静态训练板，必须设置己方雷达双板。板位 Z 为板面中心距地高度，双板取两板中心连线中点，朝向为印刷面法向。空地高度与赛场安装限制分开。可仅设置航点，或仅选观测板。
 3. 添加至多 12 个航点，飞行高度按质心离地 0.2–4 m，速度 0.5–3 m/s。配置速度是参考值。按航向飞行，停点可指定角度。任务按顺序飞经各点，选目标时在其正面 0.85 m 停留，然后优先直返起飞点。预演金色虚线是返程。直线受板架阻挡时，按已飞航点从起点向外找第一个能直达的点，每段重新检查。去程穿越板架时需另加绕行点。
 4. 先预演检查路线和视野，可下载单文件 SDF。再确认启动 PX4。两场地共用实例 7，互斥执行。起飞前按回库取消，出航和观测时按回库提前折返。实时页白线为仿真轨迹，橙线为估计。每个预演 ID 仅执行一次。
-5. [空地闭环](flat_flight.py)使用 Gazebo 的相邻位置合成去旋角流并加入测量误差，斜距仍为理想值，再按 PX4 姿态积分。前视取 Gazebo RGB，紫圈为 R7 七点，绿框为两条同色竖条。训练板类别来自任务配置。观测计时要求估计相机距板中心 ≤1 m、速度 <0.15 m/s 且有新检出。无效帧或超过 350 ms 的间隔打断连续计时。该模式不运行 OpenVINS、UC 几何检索或 EGO，不验证无纹理地面光流质量。
+5. [空地闭环](../simulation/gazebo/flat_flight.py)使用 Gazebo 的相邻位置合成去旋角流并加入测量误差，斜距仍为理想值，再按 PX4 姿态积分。前视取 Gazebo RGB，紫圈为 R7 七点，绿框为两条同色竖条。训练板类别来自任务配置。观测计时要求估计相机距板中心 ≤1 m、速度 <0.15 m/s 且有新检出。无效帧或超过 350 ms 的间隔打断连续计时。该模式不运行 OpenVINS、UC 几何检索或 EGO，不验证无纹理地面光流质量。
 
 ### 175 g 仿真传感器误差
 
@@ -45,9 +45,9 @@ Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.c
 - 飞行监控的“一键回库”仅适用于正在执行的航点任务。`POST /api/return` 接收当前航次的 `{"id":"live-…"}`，同源令牌校验后创建 `WP/return.request`。制动至水平速度 <0.2 m/s 后检查直返通道；若正在重定位，等 `vio_map` 通过再返航。提前回库按 `rtl_success` 评分，未完成航线的 `success` 为 0。固定复飞和历史回放不接收指令。
 - [速度试验](http://127.0.0.1:8765/speed.html)读取 `bb_data/rmuc2027-heading-20261220-01/replay.html`。3.375 m/s 是短东线达速判据回退 10% 的指令。2.925 m/s 是按首个定位误差超限档回退的指令。原 E/F 复飞仍使用冻结的控制器。
 
-`POST /api/validate` 与 `POST /api/start` 共用 [mission_plan.py](mission_plan.py)，使用同源 JSON 和会话令牌。规划直线每 4 cm 检查静态三角面，机体包络半径 110 mm，加半步余量。依赖同级 `bb_data/rmuc2027-recovery-20261220-01/down/audit_clearance.py`。校验时额外以目标偏航、水平姿态投射五条测距射线，复查水平偏移 ±4 cm 的八个位置。高差超过 6 cm 等情况返回 `warnings`，不阻断启动。验证会在受阻的直线间插入绕行点，保留原点、停留和故障段编号关系。故障段不拆分，原点被挡、超时或超过 12 点时返回错误。启动接口只接收通过严格校验的完整航线。任务有 240 s 仿真时间上限，超时或辅助定位丢失会中止试验。
+`POST /api/validate` 与 `POST /api/start` 共用 [航线校验](../mission/rmuc2027_plan.py)，使用同源 JSON 和会话令牌。规划直线每 4 cm 检查静态三角面，机体包络半径 110 mm，加半步余量。依赖同级 `bb_data/rmuc2027-recovery-20261220-01/down/audit_clearance.py`。校验时额外以目标偏航、水平姿态投射五条测距射线，复查水平偏移 ±4 cm 的八个位置。高差超过 6 cm 等情况返回 `warnings`，不阻断启动。验证会在受阻的直线间插入绕行点，保留原点、停留和故障段编号关系。故障段不拆分，原点被挡、超时或超过 12 点时返回错误。启动接口只接收通过严格校验的完整航线。任务有 240 s 仿真时间上限，超时或辅助定位丢失会中止试验。
 
-[fly_plan.sh](fly_plan.sh) 校验本机依赖，调用当前工作树的 [控制器](../mission/rmuc2027_waypoints.py)，实例 7。与快照复飞分开。计划与版本在 `rerun-web-*/plan.json`、`flight.sha256`，轨迹在 `WP/`。到点按估计水平 10 cm、高度 6 cm、水平速度 0.16 m/s 和垂速 0.12 m/s 的上限连续保持。飞后 [score_plan.py](score_plan.py) 对照真值，接受水平 20 cm、高度 12 cm 内的样本。逐点见 `score/visits.json`，完整评分见 `score/summary.csv`。前两条开发航次另用 `verified-score/` 复核，保留原评分。航点任务的恢复时间截至 vio_map，返航 VIO 覆盖率从 wp_return 计至 align。
+[fly_plan.sh](fly_plan.sh) 校验本机依赖，调用当前工作树的 [控制器](../mission/rmuc2027_waypoints.py)，实例 7。与快照复飞分开。计划与版本在 `rerun-web-*/plan.json`、`flight.sha256`，轨迹在 `WP/`。到点按估计水平 10 cm、高度 6 cm、水平速度 0.16 m/s 和垂速 0.12 m/s 的上限连续保持。飞后 [score_plan.py](../evaluation/score_plan.py) 对照真值，接受水平 20 cm、高度 12 cm 内的样本。逐点见 `score/visits.json`，完整评分见 `score/summary.csv`。前两条开发航次另用 `verified-score/` 复核，保留原评分。航点任务的恢复时间截至 vio_map，返航 VIO 覆盖率从 wp_return 计至 align。
 
 ## 共用导航入口
 
@@ -60,7 +60,7 @@ Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.c
 | 27UC 地图融合、VIO 恢复、航段推进与回库 | [NavigationRuntime](../navigation/rmuc2027_navigation.py) 和 [WaypointMission](../mission/rmuc2027_waypoints.py) |
 | 空地去旋光流积分、航迹推进、回库和接地 | [FlatNavigation](../navigation/rmuc2027_flat_navigation.py)，无 Gazebo 依赖 |
 
-`POST /api/offline` 返回 [boom-birds.route.v1](../mission/rmuc2027_route.py)。在 flight 路径下用 `with offlineNavigation(package, **inputs) as io` 打开解析后的 JSON。27UC 的 inputs 与下述 onboardNavigation 一致，guidance 标记保留航段控制模式。空地只传实测悬停推力 `hover` 和静置质心高度 `ground`（米）。空地调用 `io.cycle(telemetry, down, returning=False, observed=0.)`，down 含同一时间戳 image_t、间隔 dt（秒）、去旋角流 rate_flu（前、左，rad/s）、质心斜距 distance（米）和 quality。起始姿态与已测起飞朝向对齐。observed 为外部检测确认的连续观测秒数，图像检测和板位测量由调用方提供。
+`POST /api/offline` 返回 [boom-birds.route.v1](../mission/rmuc2027_route.py)。[机载航点计算](../README.md#机载航点计算)使用 flightSession。空地传入悬停推力、静置质心高度和带测绘板位的 FlatVision。27UC 传入下述机位、地图、双板测绘和估计器。
 
 现有 ROS 2 基础任务启动文件和历史 E/F 复飞未迁移。离线入口不含驱动、串口或网络发送，不向飞机下发任务。
 
@@ -72,8 +72,8 @@ Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.c
 - [机载接口](../onboard/rmuc2027_onboard.py) 用 `with onboardNavigation(...) as io` 管理一架飞机。传入测绘的 `DockAnchor`、机位号、机体安装参数、下视内外参、静态网格、边线 NPZ、已启动的 OpenVINS 和 EGO 实例、分区射线和传感器偏移。同一进程只用一套板阵和前视标定。航点在初始化时复制，按当前板面高度换算并检查场地净空。机载端禁止主动注入断流。
 - `px4Telemetry` 接收 WXYZ、FRD 陀螺 rad/s、加速度 m/s²，IMU 行为 `[t,wx,wy,wz,ax,ay,az]`。帧和遥测共用单调秒。前视调用 `io.runtime.front.push(t, pixels)`，输入 RGB8 或 mono8，640×480，整流到 [边线模型](../perception/rmuc2027_edge_fit.py) 的焦距和主点。相机外参须同时写入 OpenVINS。
 - [下视](../perception/rmuc2027_down_lk.py) 调用 `io.downward.update(t, flowImage, distance, gyroFrd, tagImage)`，光流图 100×100 单通道，斜距 m。模块直接给未去旋角速度时用 `updateRates`。同一周期只用一个新样本。飞控和下视采样不同步时，由驱动先对齐时间。
-- [TofFrame](../onboard/rmuc2027_tof_input.py) 接受 16×16 或 32×32，默认斜距 mm。无新帧传 `None`。只有设备能确认无目标时才设置 `noReturn=True`。按曝光时刻的估计位姿投影，拒绝乱序、超过 200 ms 或没有相应位姿的回波。整帧失效不刷新测距时间。
-- `io.cycle(telemetry, down, tof)` 在已解锁且处于 Offboard 时返回候选姿态、推力和可选偏航角速度。驱动、时钟同步、预发送、控制权交接、指令发布和失联保护归上层。网页只运行本机 SITL。机载接口脱机用例见 [test_rmuc2027_onboard.py](../test/test_rmuc2027_onboard.py)。
+- [TofFrame](../perception/rmuc2027_tof_input.py) 接受 16×16 或 32×32，默认斜距 mm。无新帧传 `None`。只有设备能确认无目标时才设置 `noReturn=True`。按曝光时刻的估计位姿投影，拒绝乱序、超过 200 ms 或没有相应位姿的回波。整帧失效不刷新测距时间。
+- `io.cycle(telemetry, down, tof)` 在已解锁且处于 Offboard 时返回候选姿态、推力和可选偏航角速度。[waypoint_flight](../README.md#机载航点计算) 可显式启用预发送与姿态发布。驱动和时钟同步由设备端提供，模式与解锁由外部管理。网页只运行本机 SITL。机载接口脱机用例见 [test_rmuc2027_onboard.py](../test/test_rmuc2027_onboard.py)。
 
 ### 起飞与重定位
 
@@ -81,27 +81,36 @@ Windows 双击资料目录 `artifacts/rmuc2027-radar-20261221-01/Start-Station.c
 
 普通出航首次 VIO 中断，最近更新已超过 250 ms、水平速度 >0.25 m/s 且下视有效时记 `vio_lost`，转入制动。预设试验的 `vio_off` 由注入器触发。前视保留时，制动过程中从下视光流、测距和 IMU 推算的位置搜索场地结构和标线。候选相对先验的水平差上限 0.58 m，高度差 0.18 m，偏航差 0.126 rad。首视角只提供候选，转动至少 0.44 rad 后复核。多解时换角度重试，地图和里程计均确认后再恢复。默认流程需要静态地图和有效短时推算。清空位置先验的试验见[全场盲检索](#全场盲检索)。
 
+### 冲击和振动恢复
+
+[检测器](../navigation/rmuc2027_shock.py)读取原始 IMU 窗口、下视速度和 VIO 增量。仿真阈值为加速度模长 ≥40 m/s²、角速度 ≥8 rad/s，或两者同时达到 20 m/s² 和 3 rad/s。短脉冲漏采时另查 180 ms 内角速度 >2.5 rad/s、估计水平速度 >1.3 m/s 而连续两帧高质量光流速度 <0.55 m/s 的突停。若转速也不高，保留 160 ms 的融合前光流速度。先前速度 >1.1 m/s、连续两帧降幅 >1 m/s 且速度 <0.55 m/s 时也触发。100 ms 内单轴标准差 >7 m/s² 且至少 5 次过零视作振动。光流新鲜时连续三次 VIO 速度增量偏差 >2 m/s 也触发隔离。阈值未在实机标定。
+
+- 航点出航、返航和抵近阶段可触发。先失锁后撞网时，制动和重定位阶段仍检查冲击。停止采用旧 VIO、取消旧配准，三帧下视速度一致并回稳 250 ms 后制动。回稳和转向测高使用独立的角速度判据，水平转向时以连续测距估计垂速。2 s 内无法恢复辅助观测记 `shock_aiding_timeout`。
+- 靠近围网且刚走过平直航段时，静态场景可沿该段保持航向退约 0.8 m，避开台阶测距跳变。退完后以不超过 1 rad/s 的指令转向场内。局部双视角搜索仍需连续配准。网页启动脚本检测到 `bb_build/rmuc2027-global-20261221-01/{index2.npz,global.so}` 时启用全场回退，可用 `BB_SHOCK_INDEX` 指定索引。进入 `settle`（有短退时从退完起算）后 4.5 s 未获双视角，或 7 s 仍未重启 VIO，低速且测距、光流有效时清除先验。全场双解后，两帧一致的小偏差可以先校正，仍须连续三次通过原配准门限才重启 VIO。靠近边界时，清空前的估计仅决定全场扫描先往哪侧转。每航次最多清除一次。无索引只走局部流程。
+- `second_view` 只表示地图复核。检查 `events.json` 中的 `map_ready`、`new_epoch`、`vio_map` 和 `track.csv` 的 `epoch,streak,vio_ok`。碰撞后制动回库，出航时的振动或速度分歧恢复后续飞原航点。冲击恢复以触发时刻计时，settle 和 probe 阶段超过 30 s 中止。
+- Gazebo 航点命令加 `--vibration`，出航 2.8 s 后在伴随机 IMU X 轴叠加 60 Hz、24 m/s² 正弦扰动，同时丢弃 0.42 s 前视输入。注入见 `vibration.csv`。不向 PX4 注入扰动，不模拟机架形变。
+
 ## 己方雷达双板
 
-网页标点区勾选「己方雷达双板辅助定位」。普通航点和观测任务均支持，沿用任务的己方阵营。默认关闭。复飞保存的航线时沿用开关。紫色 R7 圈表示七点检出，不能据此判断是否执行了纠偏。
+空地和 27UC 均要求己方双板。27UC 导入旧航线自动启用，空地缺板位须先补齐。紫色 R7 圈只表示检出七点。
 
 - 任务字段为布尔值 `radar_board`。启用后 Gazebo 与定位程序从同一份 [场地配置](../assets/rmuc2027_radar_sim.json) 读取本侧板位。命令行仿真可用 `BB_RADAR_BOARD` 指定配置绝对路径，设置即启用。网页不接收路径。配置、网格散列和逐帧结果在该航次的 `WP/{radar_board.json,scene.json,radar.jsonl}`。仿真前视远裁剪仍为 15 m。
-- [板面尺寸与坐标](../perception/rmuc2027_radar_board.py)供印刷、[三维网格](../simulation/rmuc2027_radar_scene.py)和[前视检测](../perception/rmuc2027_radar.py)共用。每板 1120 × 320 mm，中心距 2000 mm，板面共面且竖直。面向己方雷达左四右三。两板中点距平台面 1300 mm，板面朝向场内。见[答疑和制作限制](../../../../docs/RULE_BASELINE.md#雷达防护板专项核对)。
+- [板面尺寸与坐标](../perception/rmuc2027_radar_board.py)供印刷、[三维网格](../simulation/worlds/rmuc2027_radar_scene.py)和[前视检测](../perception/rmuc2027_radar.py)共用。每板 1120 × 320 mm，中心距 2000 mm，板面共面且竖直。面向己方雷达左四右三。两板中点距平台面 1300 mm，板面朝向场内。见[答疑和制作限制](../../../../docs/RULE_BASELINE.md#雷达防护板专项核对)。
 - 在 Windows 从 flight 目录用 `python -B -X utf8 -m scripts.rmuc2027_radar_print --out <新目录>` 重新出图，需 NumPy、ReportLab、PyMuPDF 和微软雅黑。交付目录为 Windows 资料根的 `artifacts/rmuc2027-radar-20261221-01/`。PDF 第 1、2 页原尺寸打印，第三页为装配图。
-- 检测端在整流后的前视灰度图上提取成对矩形，用俯仰、横滚修正采样网格。逐点检查圆心、面积、背景和点序。单板、缺点、反向或多组矛盾图案不输出观测。两队若使用相同图案，单靠七点无法区分队别，需更换图案或关闭该辅助。
-- 地图已锁定时，以曝光时刻的姿态和相机安装偏移解算水平位置，用原高度重投影。仅出航、返航及回库入口允许修正。光流和测距须在 120 ms 内更新，最近 250 ms 见到机库 Tag 时让位。七点跨度至少 55 px，重投影 RMS < 0.95 px，水平残差 ≤ 35 cm。相邻有效曝光间隔 ≤ 160 ms，补偿地图修正后两帧差 ≤ 8.5 cm。按视距预留航向噪声余量，地图刚更新时余量加倍。单帧水平修正上限 2 cm，不改高度、航向和 VIO 锁定状态。
+- 检测端在整流后的前视灰度图上提取成对矩形，用俯仰、横滚修正采样网格。逐点检查圆心、面积、背景和点序。单板、缺点、反向或多组矛盾图案不输出观测。两队若使用相同图案，单靠七点无法区分队别，需更换图案并重新验证后再使用。
+- 地图已锁定时，以曝光姿态、相机安装偏移和七条视线解算机体 XYZ，不输入位置。radar.jsonl 记录 xyz_m、rms3d_px 和 z_error_m。代回导航高度再次检查重投影，失败记 height。仅出航、返航及回库入口允许修正。光流和测距须在 120 ms 内更新，最近 250 ms 见到机库 Tag 时让位。七点跨度至少 55 px，重投影 RMS < 0.95 px，水平残差 ≤ 35 cm。相邻有效曝光间隔 ≤ 160 ms，补偿地图修正后两帧差 ≤ 8.5 cm。按视距预留航向噪声余量，地图刚更新时余量加倍。单帧水平修正上限 2 cm，不改高度、航向和 VIO 锁定状态。
 - `radar.jsonl` 中 `applied` 记录实际增量，`consistent` 在误差余量内，`confirm` 等待复核。盲检索清除历史。检出双板时用七点重投影剔除不相符的候选，全部冲突返回 `radar_conflict`。未检出沿用原检索。仍须满足场地边缘、颜色、测距及双视角运动一致性检查。查看 `global.jsonl` 的 `radarDetected`、`radarDiscarded`、`radarRms`。
 - 机载适配器需指定 `plan["team"]`、`plan["radar_board"]=True` 和 `onboardNavigation(..., radarSurvey=path, radarLog=stream)`。日志流可省略。按实际场地 ENU 原点分别测绘平台中心、两板印刷面中心连线的中点及朝内法向角，+X 为 0°，逆时针为正。核对安装间距、板面垂直度、相机内外参和时间同步后使用本侧 `source="surveyed"` 记录。示例仅有仿真假设，接口拒绝 `simulation`。未接入实机 launch，未做飞行验收。
 
 ## 全场盲检索
 
-[建索引](../navigation/rmuc2027_global_index.py)只读固定几何、表面高度和标线图。按 0.34 m 间距保存可见边缘，航向 3° 一格。[检索器](../navigation/rmuc2027_global.py)的 `locate(rgb, pitch, roll, distance)` 接收前视 RGB、曝光时刻的俯仰和横滚（rad）、下视斜距（m）。不传航向、场地位置、队色、航点或上次匹配结果。先用各格地面高度与实测斜距估算机高，再按边缘方向投票，取空间分散的候选做 CAD 重投影拟合。红蓝固定标线的颜色参与排序和复核，不用地胶纹理或 YOLO。`color=False` 关闭颜色，红蓝近似对称时仍检查旋转 180° 的竞争解，歧义大就拒识。
+[建索引](../scripts/rmuc2027_global_index.py)只读固定几何、表面高度和标线图。按 0.34 m 间距保存可见边缘，航向 3° 一格。[检索器](../navigation/rmuc2027_global.py)的 `locate(rgb, pitch, roll, distance)` 接收前视 RGB、曝光时刻的俯仰和横滚（rad）、下视斜距（m）。不传航向、场地位置、队色、航点或上次匹配结果。先用各格地面高度与实测斜距估算机高，再按边缘方向投票，取空间分散的候选做 CAD 重投影拟合。红蓝固定标线的颜色参与排序和复核，不用地胶纹理或 YOLO。`color=False` 关闭颜色，红蓝近似对称时仍检查旋转 180° 的竞争解，歧义大就拒识。
 
 在仓库根目录运行。`T` 为 `companion/ros2_ws/flight`，`G` 为含 `map/segments.npz` 的场地边缘批次，`GPU` 为 27UC 场景目录，`BB_RAY_LIBRARY` 为匹配该场景的射线库，`H` 为新建的绝对路径。索引和动态库放在同一目录，换标定、模型或地图后重建。
 
 ```bash
 g++ -O3 -march=native -ffast-math -fopenmp -fPIC -shared -std=c++17 "$T/native/rmuc2027_global.cpp" -o "$H/global.so"
-PYTHONPATH="$T" python3 -Bs -m navigation.rmuc2027_global_index --segments "$G/map/segments.npz" --scene "$GPU" --ray "$BB_RAY_LIBRARY" --out "$H/index2.npz"
+PYTHONPATH="$T" python3 -Bs -m scripts.rmuc2027_global_index --segments "$G/map/segments.npz" --scene "$GPU" --ray "$BB_RAY_LIBRARY" --out "$H/index2.npz"
 ```
 
 只对单次 Gazebo 航点断流试验设置 `BB_GLOBAL_INDEX="$H/index2.npz"`。不支持观测任务或实机 launch。首段三箱试验在进度 58%–70% 且 EGO 正在绕行时注入。`global_clear` 清除场地位姿、地图任务、旧 VIO、标签和障碍航迹，局部坐标归零，保留速度、IMU、光流和测距制动，不继续执行原样条。
@@ -124,7 +133,7 @@ PYTHONPATH="$T" python3 -Bs -m navigation.rmuc2027_global_index --segments "$G/m
 - [TMF8829](../perception/rmuc2027_tmf8829.py) 位于前视两镜头中心，机体 FLU 偏移 (56.08, 0.83, 19.12) mm。任务字段 `tmf_size` 为整数边长，缺省 32。32×32 用 15 Hz、斜距上限 2.30 m，16×16 用 30 Hz、5.00 m。上限取 [DS001140 v3-00 第 16 页](https://look.ams-osram.com/asset/8da17612-465c-40aa-923f-32bbc82cc400/TMF8829-Time-of-flight-sensor.pdf#page=16) 的 350 lux、1.5 m 方形 18% 灰卡中心值。旧记录以 `WP/tmf8829.json` 的 `max_range_m` 为准。80° 对角视场，每区一条中心射线，未模拟边缘衰减、反射率、串扰和多回波。
 - `WP/tof.bin` 每条为一个小端 float64 仿真秒和 N×N 个小端 uint16 前轴毫米，N 取 `tmf8829.json` 的 `zones`，历史无该字段时为 32。按行排列，无回波填 0，热图显示为黑色。
 - [回波投影](../navigation/rmuc2027_avoid.py)检查当前速度方向和目标航段。速度上限按 `v × 0.25 + v² / (2 × 3.6) ≤ R − 0.75` 计算。32×32 的 R=2.30 m，上限 2.560 m/s。16×16 仅计入 R=3.00 m，上限 3.224 m/s。两档手动布障另限 2.295 m/s。实际峰速取解锁飞行期间 Gazebo 相邻真值位置的水平差分。
-- [局部规划](../navigation/rmuc2027_dynamic.py)只接收导航估计、固定 CAD 和分区回波。16×16 允许单格候选，130 ms 内须再匹配一次，中心差不超过 21 cm 才进入规划。近障制动仍检查原始单帧。按 7 cm 网格聚类，跨帧估速，预测 0.8 s 内的占据。目标移出视野时保留实测回波，剔除被画面边缘截断的中心测量。航段同高度绕行。[本机进程](ego_full/README.md)调用 EGOPlannerManager 的 reboundReplan。每条曲线用位置、速度、加速度跟踪，按样条切线和估计运动方向调整机头。三箱任务另加偏航角速度前馈。
+- [局部规划](../navigation/rmuc2027_dynamic.py)只接收导航估计、固定 CAD 和分区回波。16×16 允许单格候选，130 ms 内须再匹配一次，中心差不超过 21 cm 才进入规划。近障制动仍检查原始单帧。按 7 cm 网格聚类，跨帧估速，预测 0.8 s 内的占据。目标移出视野时保留实测回波，剔除被画面边缘截断的中心测量。航段同高度绕行。[本机进程](../planning/ego_full/README.md)调用 EGOPlannerManager 的 reboundReplan。每条曲线用位置、速度、加速度跟踪，按样条切线和估计运动方向调整机头。三箱任务另加偏航角速度前馈。
 - `WP/ego.jsonl` 记录各次规划的年龄、求解与复核时间、拒绝原因和采纳样条。旧轨迹有效时边飞边更新，过期解不切入。测距超时、轨迹即将碰撞或剩余距离不足时仍会制动。原地转向、到点减速、VIO 断流保护独立于避障制动。无新构建时普通航线仍可运行原版 [A*](ego/bridge.cpp)，移动场景拒绝启动。
 - [绕行重试](../navigation/rmuc2027_avoid.py)按同一次受阻计数，首次失败后最多重试两次。已有可执行轨迹时，一次更新失败不消耗次数。无可用路径时先刹停，间隔至少 1 s，等失败之后的新测距帧（帧龄 ≤200 ms）再求解。EGO 对旧航迹继续制动，只有占道目标本身有新回波才再次请求规划。通道恢复后可在连续四帧净空且对正时继续。单次求解成功、VIO 恢复或回波闪断不清零，沿航段前进至少 0.6 m 且连续四帧畅通或进入新航段才重新计数。出航第三次失败请求返航，返航受阻耗尽次数后保持制动。查 `*_attempt_failed`、`*_retry`、`*_resumed` 和 `*_blocked` 事件。
 - 固定试验用 `obstacle: true`。与首段断流互斥，检查实际摆放位置和航点间距。中点放置 0.38×0.38×0.90 m 固定碰撞体。寻板限时仍为 15 s。固定箱回库实际执行过 EGO 绕行，已在库位 10 cm 内持有新鲜标签、光流和测距且水平速度 ≤0.16 m/s 时，可按余下转角一次性补足对正时间，最多 3 s，记为 `dock_turn_until`。飞后 `obstacle_margin_m` 扣除 110 mm 机体包络和半个采样步长。
@@ -138,13 +147,23 @@ PYTHONPATH="$T" python3 -Bs -m navigation.rmuc2027_global_index --segments "$G/m
 「执行观测并回库」启动 175 g SITL。任务字段 `team` 为 `blue` 或 `red`，`observe` 为 `outpost` 或 `base`，`observe_side` 必须是对方。自定路线带 `editable: true`，至少保留一个途经点。末点沿用模板位置、朝向和 5.1 s 停留，返回己方 P01 降落上锁。前哨站与基地的观察高度分别比 P01 低 0.26 m 和 0.45 m。带箱返航按 175 g 的阻力和加速度限制延长样条时间，末段规划参考限 1.20 m/s，样条终速限 0.18 m/s。下视锁定后切回板心位置控制，测距制动优先。
 
 - 前视默认「叠加」，将同一架次、帧号和曝光时间的识别框画到 VIO 轨迹图上。「原图」关闭标注。回放点「识别帧」或用 `?run=<架次>&event=observation`。老架次没有实时叠图，仍显示飞后整景结果。
-- [上位机判读](live_review.py)每 5 个已取用的 Gazebo 左目帧送检一次，上一帧还在处理就跳帧。用 [模板和灯条](panel_view.py) 复核板面与阵营，红方参考图在 `red_cards/`，蓝方在 `inspection_cards/`。每张 640×480 图最多框一块。观测框只用于显示和评分。
+- [上位机判读](../evaluation/live_review.py)每 5 个已取用的 Gazebo 左目帧送检一次，上一帧还在处理就跳帧。用 [模板和灯条](../evaluation/panel_view.py) 复核板面与阵营，红方参考图在 `red_cards/`，蓝方在 `inspection_cards/`。每张 640×480 图最多框一块。观测框只用于显示和评分。
 - `WP/plates.jsonl` 和 `WP/plates_*.jpg` 记录飞行中已发布的框。按 `WP/rgb.csv` 取停留窗内曝光，核验帧号、时间、原图与叠图散列。取帧至发布 ≤150 ms 且在返航开始前发布才计入检出。至少 3 帧、占比 ≥60%、跨度 ≥0.30 s。漏帧、超时保留在分母。网页分列及时同类检出和同帧框准数。后者要求可辨认板面与同类框 IoU ≥ 0.50，使用同样的帧数、比例和时长门槛。
 - `score/observation.json` 记录逐帧结果。汇总表的 `observation_mode=live` 表示飞行中识别。`observation_ok` 与 `observation_return_ok` 分开，`observation_wall30` 还要求整架和时钟通过、仿真与墙钟解锁至自动上锁均 ≤30 s。回放用 `event=vio_off` 跳到折返断流，`event=vio_map` 跳到地图复核。
-- [飞后距离和框复核](inspection_audit.py) 先核对两进程退出码、场地和射线库散列。整个停留窗含两端，姿态缺口超过 50 ms 判失败。检查静态与移动箱体遮挡。左目光心至对方可见同类板面首个交点 ≤1 m，板边内缩 5 mm，至少 4 个跨行列像素。允许转盘各板轮替。框复核另要求板面完整入镜、视线与法向夹角余弦 ≥0.32。`range_ok`、`hold5_ok`、`box50_ok` 和 `survey_gap_ok` 均计入整架结果。悬停复核同时检查仿真和墙钟。
+- [飞后距离和框复核](../evaluation/inspection_audit.py) 先核对两进程退出码、场地和射线库散列。整个停留窗含两端，姿态缺口超过 50 ms 判失败。检查静态与移动箱体遮挡。左目光心至对方可见同类板面首个交点 ≤1 m，板边内缩 5 mm，至少 4 个跨行列像素。允许转盘各板轮替。框复核另要求板面完整入镜、视线与法向夹角余弦 ≥0.32。`range_ok`、`hold5_ok`、`box50_ok` 和 `survey_gap_ok` 均计入整架结果。悬停复核同时检查仿真和墙钟。
 - 仅在仿真试验进程设置 `BB_SURVEY_GAP_S=0.50` 注入折返断流，默认关闭，可取 0.25–3 s。与普通航线的 fault 独立。相机继续采样，`survey_gap_begin` 与 `wp_return` 同时，`survey_gap_reset` 后新代首次更新、连续三帧融合和独立位置锚分别记为 `survey_gap_first`、`survey_gap_ready`、`survey_gap_relocked`。光流和测高接管期间不爬升。下视各阶段见 `WP/down_profile.csv`，标签与光流并行，分段耗时不可直接相加。
 - 观测任务启用返航速度融合。下视光流、测高、地图与姿态支持观测点已停稳，前视连续至少 4 次更新速度 ≥0.19 m/s 且跨度 ≥0.18 s 时，按估计姿态和速度重启 OpenVINS，单架最多一次。`survey_vio_slip`、`survey_vio_reset`、`survey_vio_ready` 分别记录发现失配、重启、新代连续融合恢复。观测点停留结束时已有两次连续失配才补等，最多 0.22 s（按控制周期检查），记为 `survey_vio_wait`。失配消失或重置完成即停止补等。返航统计仍使用 `wp_return` 到 `align`。
 - 观测任务或 16×16 模式的 TMF8829 预览 PNG 和下视回放共用写线程。测距预览最多积压 4 帧，跳过帧数见 `WP/replay.json` 的 `dropped_tof_frames`。`WP/loop.csv` 新增 `step_ns`、`sample_ns`、`project_ns`、`preview_ns`，分别记录任务更新、采样、投影及入队完成的单调时间。
+
+### 装甲板攻击
+
+在「航线规划」选择对方前哨站或基地后，勾选「抵近后撞击装甲板（撞击速度至少 3 m/s）」。任务仍是 5.1 s 非接触观测模板，另带 `attack: true`；默认关闭。只允许固定观测模板：带 `editable` 的攻击计划被服务端拒绝。失败/未检测到板仍不会改变原有非接触观测的默认行为。
+
+- 基地中央板：完成 5.1 s 观测后，从观测点沿视线水平反向后退 3.5 m，再加速直冲板心。
+- 前哨旋转板：沿已验证观测航线退到首个途经点，再以 3.6 m/s 的目标速度、按机关运动配置预测旋转板位置，迭代求拦截点；进入后停止。
+- 攻击阶段允许既有地图配准（宽配准门限）和己方雷达双板辅助定位修正；12-22 历史通过架次未启用双板。
+- 飞后按真值判：板心进入 0.15 m 为命中，`attack_speed_mps` 取进入前最后一个真值样本的速度，须 ≥3 m/s。`attack_ok`、`attack_speed_mps`、`attack_impact_s`、`attack_plate`、`attack_note` 写入 `score/summary.csv` 和 `score/attack.json`；飞行中只按传感器冲击触发恢复。`attack_impact` 不证明命中，飞后评分不参与控制。
+- 2026-12-22 175 g 仿真：红方基地中央板 3.096 m/s、红方前哨 1 号板 3.143 m/s 各 1 架通过；前者与简化包围盒触板复核一致，后者未继续飞行确认物理接触。未做加噪或雷达可见的重复验收，未部署。
 
 ### 装甲板练习
 
@@ -168,9 +187,9 @@ PYTHONPATH="$T" python3 -Bs -m navigation.rmuc2027_global_index --segments "$G/m
 
 ### 新场地与独显
 
-- 新建航点任务用 `rmuc2027-vision-v1-20261220-01/final-scene` 的四板、175 g 惯量、外参和电机。[装配](../simulation/rmuc2027_scene_upgrade.py)从同级 `bb_build/rmuc2027-gpu-20261220-01/server` 载入轻量地形、前哨站、飞镖靶、能量机关和碰撞体。场外观众席和防护网来自 `rmuc2027-track-20261220-01/flat/world.sdf`。场地依赖和 [独显启动条件](../../src/boom_birds_sim/README.md#175-g-多相机独显渲染)需就绪。旧 E/F 复飞保留原批次。
+- 新建航点任务用 `rmuc2027-vision-v1-20261220-01/final-scene` 的四板、175 g 惯量、外参和电机。[装配](../simulation/worlds/rmuc2027_scene_upgrade.py)从同级 `bb_build/rmuc2027-gpu-20261220-01/server` 载入轻量地形、前哨站、飞镖靶、能量机关和碰撞体。四周围网各有一个高 2.4 m、厚 0.06 m 的碰撞盒，顶部无碰撞。场外观众席和防护网来自 `rmuc2027-track-20261220-01/flat/world.sdf`。场地依赖和 [独显启动条件](../../src/boom_birds_sim/README.md#175-g-多相机独显渲染)需就绪。旧 E/F 复飞保留原批次。
 - 通过 WSLg 启动。Gazebo 子进程用 D3D12 和 Ogre，物理步长 2 ms。RealtimePacer 目标 1×，1.5 是追赶上限。只启用彩色前视左目 640×480。最低相对航点高度 <0.40 m 时用 20 Hz，其余用 30 Hz。以曝光时刻插值导航姿态、速度与 IMU。回放图像为抽帧，`WP/rgb.csv` 记录采用帧及控制时刻。失锁时前视图仍供地图检索，送入 VIO 的帧以 `inputs.csv` 为准。
-- [下视和分区测距](../perception/rmuc2027_scene_vision.py)使用新网格及地胶。传感器仿真使用 `mechanisms.jsonl` 同戳机构实测位姿，导航只用静态面与已知机关行程。规划保留能量机关两个灯盘的扫掠区。无可用样条且首求解失败时暂限速 0.18 m/s。自定义布障任务进入最后进近段，如求解器只报终点受阻，按前方回波与预测占据的较小距离限速 0.18–0.44 m/s。近障和缺测仍制动。网页 3D 机构按 `field.json` 配置与仿真时钟推算，旧任务无配置时静止。页面资源 `field-v2.bin`、`field-v2.json` 见 `station-assets/`。
+- [下视和分区测距](../simulation/worlds/rmuc2027_scene_vision.py)使用新网格及地胶。传感器仿真使用 `mechanisms.jsonl` 同戳机构实测位姿，导航只用静态面与已知机关行程。规划保留能量机关两个灯盘的扫掠区。无可用样条且首求解失败时暂限速 0.18 m/s。自定义布障任务进入最后进近段，如求解器只报终点受阻，按前方回波与预测占据的较小距离限速 0.18–0.44 m/s。近障和缺测仍制动。网页 3D 机构按 `field.json` 配置与仿真时钟推算，旧任务无配置时静止。页面资源 `field-v2.bin`、`field-v2.json` 见 `station-assets/`。
 - 低于 0.40 m 的首航点按原高度飞行。退回原航线时在 W1 进入 P01 的最后进近段，如爬升与进近路径净空通过，改用 0.46 m 识别停机板，再对准下降。记录为 `dock_height`。手动打断回库及显式末点 P01 保持原路径。已核过上述净空、首点高度 ≤0.30 m 时，起飞 2.4 s 后若 VIO 超过 0.4 s 未更新且板心标签和测距有效，在板心上方临时抬升目标 0.14 m，最多 1.1 s，记 `lift_probe`。8 s 内仍未取得初始 VIO 则结束仿真。
 
 ### 移动障碍东线
@@ -183,7 +202,7 @@ PYTHONPATH="$T" python3 -Bs -m navigation.rmuc2027_global_index --segments "$G/m
 - `WP/tof_tracks.csv` 只记录当帧实际更新的候选。飞后对每个箱体要求连续两个已送达使用的采样中同一轨迹与真值中心水平误差均 ≤25 cm，送达间隔 ≤160 ms，第二帧已送规划。按该帧送达时刻传感器至箱面最短三维距离计 `tmf_boxN_m`。首段最早确认的距离为 `tmf_detection_m`，确认箱数为 `tmf_boxes`。漏检不填零距离，真值不送入跟踪器。
 - 配对试验可在启动进程指定 `BB_TMF_NOISE_SEED`（uint32）及 `BB_TMF_ARM_AFTER_S`（0 到 18 秒，不含 0）。后者仅推迟三箱预设的首次解锁请求，以 Gazebo 时钟计，原有解锁条件和故障触发窗口不变。普通任务不指定。
 - 三箱预设含 `moving: 1/2/3` 和三项 `crossing`。每项均需 `x,y,axis,amp,period,phase,sx,sy,sz`。位置和尺寸单位 m，箱心 Z 固定 2.422 m。运动轴单位度，东 0°，北 90°。振幅 0–1.5 m，周期 2–12 s。初相位 0° 从正端出发，180° 从负端出发。服务端检查边界、航点和箱体间行程冲突。旧任务无 `crossing` 时保留原单箱横穿布置。
-- [Gazebo 弹簧关节](../simulation/rmuc2027_movers.py)驱动三个 0.30 × 0.30 × 0.74 m 箱体，在首段 1.27、1.88、2.49 m 处横穿。三档振幅 26 / 32 / 38 cm，周期 4.4 / 5.0 / 6.0 s。实际位置用于碰撞、传感器仿真、显示和评分。控制器不读预设轨迹或箱体真值。
+- [Gazebo 弹簧关节](../simulation/worlds/rmuc2027_movers.py)驱动三个 0.30 × 0.30 × 0.74 m 箱体，在首段 1.27、1.88、2.49 m 处横穿。三档振幅 26 / 32 / 38 cm，周期 4.4 / 5.0 / 6.0 s。实际位置用于碰撞、传感器仿真、显示和评分。控制器不读预设轨迹或箱体真值。
 - `WP/tof_raw.bin` 保存原始帧，`tof.bin` 保存加噪帧，均以采样时刻为准。每区独立高斯噪声，标准差按斜距从 15 mm 线性增至 2.3 m 处的 30 mm，之后保持 30 mm，丢区概率 1.5%。整帧延迟 60 ±10 ms，控制轮询产生额外延迟。按采样位姿投影，到达后才可用。种子和参数在 `tmf8829.json`，到达时间和采用标志在 `tof_timing.csv`。这些参数未用实测数据标定。
 - 起飞爬升阶段开始积累回波。遮挡区保留占据，切轨前检查新旧曲线 0.28 s 和 0.55 s 处的方向。转弯时按估计速度和桨盘法向预测 60 ms 后的航向，向 PX4 发送偏航和角速度。配置了 `crossing` 的 SITL 覆盖 `MC_YAWRATE_K`、`MC_YAW_P`、`MC_YAW_TQ_CUTOFF`，见 `WP/settings.json`。
 - 未开启全场盲检索时，首段预设在采纳 EGO 曲线、沿航段进度 22%–70%、估计水平速度 >0.49 m/s、VIO 和光流测距均有效时触发。未触发记失败。
@@ -216,6 +235,8 @@ sha256sum "$live/ego_full/ego_bridge" "$here/bridge.cpp" "$here/__init__.py" "$h
 ```
 
 ## 数据与本机依赖
+
+[运行配置](../README.md#运行配置)列出目录默认值和覆盖方式。`fly_plan.sh` 将当前实现、配置及使用的覆盖文件散列写入航次目录的 `flight.sha256`。
 
 [服务端](server.py)只监听回环地址。数据在本机固定批次，代码仓库单独检出不含仿真运行环境、记录及网格。原批次、实例、脚本和机型限制见[东线复跑](../../src/boom_birds_sim/README.md#27uc-gazebo-四板东线)。
 

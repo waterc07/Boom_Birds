@@ -1,72 +1,45 @@
 """航点导航。目标 ENU 米，h 从本次起飞机位的静置质心计。"""
-import json
 import math
 import time
-from pathlib import Path
 
 import numpy as np
 
-from mission.rmuc2027_guidance import BRIDGING, BrakingMission, AttitudeMission as GazeboMission
+from mission.rmuc2027_guidance import BRIDGING, BrakingMission
 from navigation.rmuc2027_recovery import DockAnchor, YAW0
-from rmuc2027_station.mission_plan import MAX_SPEED as MAX_WP_SPEED, MIN_AGL, MIN_HEIGHT
+from mission.rmuc2027_leg import LegGuidance, STATIC_TURN
+from mission.rmuc2027_return_path import ReturnPath
+from mission.rmuc2027_waypoint_file import MAX_WP_SPEED, number, loadPlan
 from navigation.rmuc2027_track import wrap
+from mission.rmuc2027_armor import choosePlate, enemySide, plates
 
 
 YAW_TOLERANCE = math.radians(8.)
-STATIC_TURN = (1.85,5.2)
 # 飞后用真值复核 8°。到点判定给航向估计和残余角速度留余量。
 ARRIVAL_YAW = math.radians(6.)
+ATTACK_SPEED = MAX_WP_SPEED
+ATTACK_BACKOFF = 3.5
+ATTACK_BACKOFF_OUTPOST = 2.0
+ATTACK_RADIUS = .15
+ATTACK_TIMEOUT = 10.
 
 
-def number(value, low, high):
-    if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
-        raise ValueError(f"expected a finite number in [{low}, {high}]")
-    return float(value)
-
-
-def loadPlan(path):
-    path = Path(path)
-    if not path.is_absolute() or not path.is_file() or path.stat().st_size > 65536:
-        raise ValueError("expected an absolute path to a waypoint JSON file")
-    plan = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not isinstance(plan, dict) or not isinstance(plan.get("name"), str):
-        raise ValueError("missing mission name")
-    points, fault = plan.get("points"), plan.get("fault")
-    if not isinstance(points, list) or not 1 <= len(points) <= 12:
-        raise ValueError("expected 1 to 12 points")
-    if type(fault) is not int or not 0 <= fault <= len(points):
-        raise ValueError("fault must be 0 or a 1-based waypoint index")
-    if "observe" in plan or "tmf_size" in plan or "team" in plan or "radar_board" in plan:
-        from rmuc2027_station.mission_plan import validate_plan
-        return validate_plan(plan)
-    clean = []
-    for p in points:
-        if not isinstance(p, dict):
-            raise ValueError("expected waypoint object")
-        clean.append(dict(x=number(p.get("x"), -math.inf, math.inf),
-                          y=number(p.get("y"), -math.inf, math.inf),
-                          h=number(p.get("h"), MIN_HEIGHT if clean else MIN_AGL, .85),
-                          speed=number(p.get("speed"), .5, MAX_WP_SPEED),
-                          hold=number(p.get("hold"), 0., 5.)))
-        if p.get("yaw") is not None:
-            clean[-1]["yaw"] = number(p["yaw"], -360., 360.)
-    result = dict(name=plan["name"], points=clean, fault=fault, gap=number(plan.get("gap"), .25, 6.))
-    if "moving" in plan or any(p["h"]<MIN_AGL for p in clean):
-        from rmuc2027_station.mission_plan import validate_plan
-        return validate_plan(plan)
-    if plan.get("obstacle") is True:
-        result["obstacle"] = True
-    return result
-
-
-class WaypointMission(GazeboMission):
+class WaypointMission(ReturnPath, LegGuidance):
     """航段推进只读导航估计。恢复后返回被中断的目标，完成最后一点才返航。"""
     time_limit = 240.
 
     def __init__(self, plan, returnFile=None, *, anchor=None):
         # 箱体位置、尺寸、运动相位和场景编号只留在试验端。
-        self.plan = {k: plan[k] for k in ("name", "points", "gap", "fault", "team", "observe", "tmf_size")
+        self.plan = {k: plan[k] for k in ("name", "points", "gap", "fault", "team", "observe", "tmf_size", "attack")
                      if k in plan}
+        self.attack = bool(plan.get('attack'))
+        self.attackMotion = None
+        self.attackPlate = None
+        self.attackStart = self.attackPrevious = None
+        self.attackPending = False
+        self.shockActive = False
+        self.backoff = None
+        self.retreating = False
+        self.attackBest = float('inf')
         self.tmfSize = plan.get("tmf_size", 32)
         self.moving = bool(plan.get('moving'))
         self.crossing = bool(plan.get('crossing'))
@@ -84,7 +57,7 @@ class WaypointMission(GazeboMission):
         if anchor is None:
             from perception.rmuc2027_downward import RANGE
             from perception.rmuc2027_plates import layout
-            from rmuc2027_station.mission_plan import homeFor
+            from mission.rmuc2027_plan import homeFor
             _, center, yaw = layout(plan.get('team','blue'))[0]
             anchor = DockAnchor(center,yaw,homeFor(plan),RANGE)
         super().__init__("waypoints", self.points[0]["speed"], .5, plan["gap"], "vio", anchor=anchor)
@@ -196,58 +169,6 @@ class WaypointMission(GazeboMission):
         self.surveyReset=t
         self.record(t,'survey_vio_reset',str(nav.epoch))
 
-    def planApproach(self, field):
-        from rmuc2027_station.mission_plan import HOME, _obstruction
-        # 场地净空接口使用地图的相对高度基准，导航高度以当前机位为准。
-        base = self.base_z-HOME[2]
-        h = self.points[0]['h']
-        start = (*self.xy[0], base+h)
-        end = (*self.home, base+h)
-        self.returnField = field
-        if field is not None:
-            last = (*self.xy[-1], base+self.points[-1]['h'])
-            self.directReturn = _obstruction(field,last,end) is None
-
-
-        def bearing(deg):
-            yaw = self.homeYaw+math.radians(deg)
-            return np.array([math.cos(yaw), math.sin(yaw)])
-
-        if field is not None:
-            # 仅在板边余量较小时沿机头前方选净空更大的一侧转向。
-            margin = field.margin(np.r_[self.home,self.cruise],0.,False)
-            if margin < .09:
-                for angle in (0.,-45.,45.):
-                    offset = .05*bearing(angle)
-                    xy = self.home+offset
-                    room = field.margin(np.r_[xy,self.cruise],0.,False)
-                    if room > margin and _obstruction(field,end,(*xy,end[2])) is None:
-                        self.turnOffset, margin = offset, room
-        if math.dist(start, end) >= 1.8:
-            for angle in (0.,-20.,10.,-40.,-60.):
-                via = (*(self.home+1.25*bearing(angle)),end[2])
-                if (_obstruction(field, start, via) is None and
-                        _obstruction(field, via, end) is None):
-                    self.approach = np.array(via[:2])
-                    break
-        if h < .40 and math.dist(start, end) > .55:
-            # 低空返航在台阶边缘看不全标签。只抬高已核验的 W1 到 P01 进近段。
-            high = base+.46
-            top = (*start[:2], high)
-            mid = (*self.approach, high)
-            dock = (*self.home, high)
-            if all(_obstruction(field,a,b) is None for a,b in (
-                    (start,top),(top,mid),(mid,dock),(start,mid),(dock,end))):
-                self.dockHeight = self.base_z+.46
-                self.surveyDirect = ('observe' in self.plan and all(_obstruction(field,a,dock) is None
-                                                                   for a in (start,top)))
-                if self.surveyDirect and len(self.xy)==2:
-                    # 检查从低位爬升到 W1 上方的整个走廊，以及 W1 前 40 cm 切向回库的两条边。
-                    p = self.xy[1]
-                    q = self.xy[0]+.4*(p-self.xy[0])/max(np.linalg.norm(p-self.xy[0]),.4)
-                    self.surveyThrough = all(_obstruction(field,u,v) is None for u,v in (
-                        ((*p,base+self.points[1]['h']),top),((*q,high),dock),((*p,high),top)))
-
     def change(self, t, stage, reason=''):
         if self.stage == 'takeoff' and stage == 'entry':
             if self.rtlAt is None:
@@ -256,9 +177,18 @@ class WaypointMission(GazeboMission):
                 self.finalLeg = True
                 self.startReturn(t, -1)
         elif self.stage == 'probe' and stage == 'back_entry':
+            stopForReturn = self.shockActive and self.rtlAt is not None
+            self.shockActive = False
             self.commandYaw = self.homeYaw+self.headingAtSwitch
             self.turnRate, self.lastTurn = 0., t
-            if self.rtlAt is None:
+            if stopForReturn:
+                # 探测结束仍有侧向速度。走原有返航制动和净空检查，不跟踪碰撞前的目标。
+                self.returning = self.returnCreep = self.holdAngle = self.arrivalYaw = False
+                self.rtlBrake = self.returnScan = self.course = None
+                self.leg_limit = 4.
+                self.goal = self._returnNav.pos[:2].copy()
+                super().change(t, 'out', 'shock_return_brake')
+            elif self.rtlAt is None:
                 self.record(t, 'wp_resume', str(self.index+1))
                 self.leg(t, self.index)
             else:
@@ -293,32 +223,6 @@ class WaypointMission(GazeboMission):
                 self.dockTurnUntil = until
                 self.record(t,'dock_turn_until',round(until,3))
 
-    def scanReturn(self, pos):
-        # 高度独立收敛。检查整条升降带，覆盖网格间隙和扫描期间 2 cm 的漂移。
-        from rmuc2027_station.mission_plan import HOME, MIN_AGL, _groundGap
-        bottom,top = min(pos[2]-.02,self.cruise),max(pos[2]+.02,self.cruise)
-        if bottom < HOME[2]+MIN_AGL-1.e-8:
-            # 低于机库通道时保留原先核过的爬升和进近段。
-            yield False
-            return
-        length = np.linalg.norm(pos[:2]-self.home)
-        nx = max(1,math.ceil(length/.035))
-        nz = max(1,math.ceil((top-bottom)/.03))
-        levels = np.linspace(bottom,top,nz+1)
-        guard = .5*math.hypot(length/nx,(top-bottom)/nz)
-        # 水平走廊终点固定在 P01，起点误差沿航段线性缩小。
-        for i,point in enumerate(np.linspace(pos,(*self.home,self.cruise),nx+1)):
-            drift = .02*(1.-max(0,i-.5)/nx)
-            for z in levels:
-                point[2] = z
-                margin = self.returnField.margin(point,guard+drift,False)
-                if not margin>0. or (z==bottom and margin<.09 and hasattr(self.returnField,'nearby')
-                        and _groundGap(self.returnField,point)<MIN_AGL+.02):
-                    yield False
-                    return
-                yield None
-        yield True
-
     def clearReturn(self,t,nav):
         if not nav.locked or not np.isfinite(nav.pos).all():
             return False
@@ -335,321 +239,168 @@ class WaypointMission(GazeboMission):
             if time.monotonic()>=deadline:
                 return None
 
-    def startReturn(self, t, index, nav=None):
-        if self.returnField is not None and nav is not None and not self.finalLeg:
-            clear = self.clearReturn(t,nav)
-            if clear is None and self.stage=='out':
-                return
-            self.returnScan = None
-            self.directReturn = bool(clear)
-            if self.directReturn:
-                self.homeTimeout = max(self.homeTimeout,9.+np.linalg.norm(nav.pos[:2]-self.home)/.9)
-                self.finalLeg, index = True, -1
-                self.record(t,'rtl_direct')
-            else:
-                self.record(t,'rtl_fallback')
-        elif self.directReturn and self.rtlAt is None:
-            self.finalLeg, index = True, -1
-        if self.rtlAt is not None and self.rtlBrake is None:
-            self.record(t, 'rtl_start')
-        self.returning = True
-        if self.returnField is None and self.crossing and self.rtlAt is not None and index<0:
-            # 起飞段若提前返回，进近点可能仍在移动障碍一侧。
-            self.finalLeg = True
-        self.record(t, 'wp_return')
-        self.leg(t, index)
+    def setArmorMotion(self, motion):
+        self.attackMotion = motion
 
-    def leg(self, t, index):
-        self.inside = None
-        self.course = None
-        self.turning = True
+    def attackTarget(self, t):
+        kind = self.plan.get('observe')
+        side = enemySide(self.plan.get('team', 'blue'))
+        if kind == 'base':
+            return plates('base', side, None, t)[0]
+        if kind != 'outpost' or self.attackPlate is None:
+            return None
+        return plates('outpost', side, self.attackMotion, t)[self.attackPlate]
+
+    def beginAttack(self, t, nav):
+        # 基地从观测点后退 3.5 m；前哨先回到通过点，再用更长的直线接近旋转板。
+        fromVia = self.attackPending
+        self.attackPending = False
+        self.returning = False
+        self.attackStart = t
+        self.attackRunAt = None
+        self.attackPrevious = nav.pos.copy()
+        self.attackBest = float('inf')
+        self.departProbe = self.shortBridge = False
+        self.egoRef = self.egoAim = None
+        self.bypass = None
+        self.tofBrake = False
+        kind = self.plan.get('observe')
+        side = enemySide(self.plan.get('team', 'blue'))
+        if kind == 'outpost':
+            self.attackPlate, option = choosePlate('outpost', side, nav.pos,
+                                                   self.attackMotion, t)
+        elif kind == 'base':
+            self.attackPlate = 0
+            option = plates('base', side, None, t)[0]
+        else:
+            self.change(t, 'abort', 'attack_target_missing')
+            return
+        self.attackLabel = option['label']
+        self.attackSpeed = 3.6 if kind == 'outpost' else ATTACK_SPEED
+        if kind == 'outpost' and fromVia:
+            self.attackBack = nav.pos.copy()
+            self.attackPhase = 'run'
+            self.attackRunAt = t
+            self.record(t, 'attack_runup', self.attackLabel)
+        else:
+            horizontal = option['center'][:2] - nav.pos[:2]
+            distance = float(np.linalg.norm(horizontal))
+            backoff = ATTACK_BACKOFF if kind == 'base' else ATTACK_BACKOFF_OUTPOST
+            self.attackBack = np.r_[nav.pos[:2] - horizontal / max(distance, 1e-9) * backoff,
+                                     nav.pos[2]]
+            self.attackPhase = 'back'
+        self.speed = self.attackSpeed
+        self.turning = False
         self.holdAngle = False
-        if index < 0:
-            # 拦截点到 P01 段沿用原有 Tag 对准、近地控制和自动上锁。
-            self.started = t
-            self.dockDetour = self.dockTurnReady = False
-            self.dockTurnUntil = None
-            if self.restored is None:
-                self.restored, self.headingAtSwitch = t, 0.
-            self.goal = self.home.copy()
-            if self.dockHeight is not None and not self.finalLeg and self.rtlAt is None:
-                self.cruise = self.dockHeight
-                self.record(t,'dock_height',round(self.cruise-self.base_z,3))
-            if self.surveyDirect and self.rtlAt is None:
-                self.finalLeg = True
-            self.targetZ = self.cruise
-            self.change(t, 'home')
+        self.course = None
+        self.change(t, 'attack', '')
+        self.record(t, 'attack_start', self.attackLabel)
+
+    def beginShock(self, t, nav, event):
+        if self.stage == 'attack':
+            self.attackPhase = 'recover'
+            if event == 'impact':
+                self.record(t, 'attack_impact', self.attackLabel)
+        self.record(t, 'shock', event)
+        self.shockActive = True
+        self.searchSince = t
+        self.activeHeading = None
+        self.viewOptions = self.viewJob = None
+        self.shockQuiet = False
+        self.stableSince = None
+        self.fault = self.started = t
+        self.outage = 0.
+        self.online = self.injected = self.flowBypass = False
+        self.restored = self.resetAt = self.firstFrame = self.mapReadyAt = None
+        self.stop = self.quietSince = self.scanRetry = None
+        self.crossChecked = self.recovered = self.finalLeg = False
+        self.confirm = 0
+        self.egoRef = self.egoAim = self.bypass = self.course = None
+        self.egoActive = False
+        self.hoverAccel[:] = 0.
+        self.scanYaw = nav.yaw
+        self.targetZ = nav.pos[2]
+        self.hold = self.goal = nav.pos[:2].copy()
+        # 物理接触后不再追逐原来的越界目标。
+        if event == 'impact' or self.stage != 'out' or self.returning:
+            self.rtlAt = t
+        nav.reset()
+        self.change(t, 'stabilize')
+
+    def stabilizeStep(self, t, nav):
+        if t-self.fault > 2.:
+            self.change(t, 'abort', 'shock_aiding_timeout')
             return
-        self.index = index
-        self.dockSpeed = None
-        point = self.points[index]
-        self.goal = self.xy[index].copy()
-        self.targetZ = self.base_z + point["h"]
-        if self.returning:
-            self.speed = min(2.3 if 'observe' in self.plan else 1.52, self.points[index+1]["speed"])
-            if self.surveyThrough and self.rtlAt is None and index==0:
-                self.targetZ = self.dockHeight
-            self.origin = self.xy[index+1]
-        else:
-            self.speed = point["speed"]
-            self.origin = self.xy[index-1] if index else self.home
-        self.segment = self.goal-self.origin
-        self.length = np.linalg.norm(self.segment)
-        self.leg_limit = 18. + 2.*self.length/self.speed + point["hold"]
-        super().change(t, 'back_entry' if self.returning else 'out', str(index+1))
-
-    def slewYaw(self, t, target):
-        dt = min(.12, max(0., t-self.lastTurn))
-        self.lastTurn = t
-        error = wrap(target-self.commandYaw)
-        rate, accel = (3.15,11.5) if self.moving else STATIC_TURN
-        if self.coldRoute:
-            rate,accel = (2.35,8.) if self.fault is None else (3.05,10.5)
-        if 'observe' in self.plan and self.stage in ('out','back_entry') and not self.holdAngle:
-            rate, accel = 2.45, 8.
-        if self.stage=='home' and self.holdAngle:
-            # 机库上方转向时，近处目标在相邻前视帧内移动最快。
-            if 'observe' in self.plan:
-                rate = 1.25
-            elif self.coldRoute:
-                rate,accel = 2.02,7.5
-            elif self.crossing:
-                rate, accel = (1.72, 6.0) if self.customBoxes else (2.02, 7.5)
-        desired = np.clip((7.0 if self.moving or self.coldRoute else 4.5)*error, -rate, rate)
-        self.turnRate += np.clip(desired-self.turnRate, -accel*dt, accel*dt)
-        step = dt*self.turnRate
-        if abs(step) >= abs(error) and step*error >= 0.:
-            step, self.turnRate = error, 0.
-        self.commandYaw += step
-        return self.commandYaw
-
-    def canProbeDeparture(self, t, nav):
-        # 指定朝向的停点可能把前视视差耗尽。仅在原航段起点附近沿已对准的航向取视差。
-        # 双视角重定位后的折返也可能缺视差。仅在地图仍锁定、更新新鲜时沿用 0.32 m/s 探测。
-        confirmed = (getattr(self,'coldStart',False) and (self.overlap or self.coldRoute) and self.restored is not None
-                     and self.crossChecked and nav.locked and t-nav.lastFix<.24 and t-nav.lastAlt<.12)
-        # 首次离台或折返时仅靠转动缺少视差，仍需刚更新的地图或库顶标签。
-        starting = (self.coldRoute and self.fault is None and t-nav.lastAlt<.12
-                    and (t-nav.lastFix<.24 or t-nav.lastTag<.12))
-        return ((starting or ((self.customBoxes or confirmed) and self.index>0))
-                and self.stage=='out' and self.speed>1.8
-                and self.rtlAt is None and (self.fault is None or self.restored is not None)
-                and not self.turning and not self.holdAngle and self.course is not None
-                and abs(wrap(self.course-nav.yaw))<.16 and self.egoRef is None
-                and self.bypass is None and not self.tofBrake and nav.locked
-                and .30<t-self.since<3. and t-nav.lastVio>.125
-                and (t-nav.lastCoupled<3.5 or (starting and t-nav.lastTag<.12))
-                and (t-nav.lastFix<.38 or (starting and t-nav.lastTag<.12)) and t-nav.lastAlt<.15 and t-nav.lastFlow<.12
-                and np.linalg.norm(nav.pos[:2]-self.origin)<.48 and np.linalg.norm(nav.vel[:2])<.45)
-
-    def trimProbe(self, t, nav):
-        # 复核完成后在原扫描角容差内小幅对正，避免从探测过渡到航段时二次制动。
-        target = 0.
-        if (self.overlap and self.stage=='probe' and self.crossChecked and self.mapReadyAt is not None
-                and self.resetAt is not None and not self.backtrack and self.scanRetry is None
-                and self.rtlAt is None and not self.tofBrake and self.egoRef is self.bypass is None
-                and t-nav.lastFlow<.12 and t-nav.lastAlt<.12 and t-nav.lastFix<.32):
-            delta = self.goal-nav.pos[:2]
-            error = wrap(math.atan2(delta[1],delta[0])-self.scanYaw-self.sweep)
-            if self.confirm>=3 and t-nav.lastFix<.24 and np.linalg.norm(delta)>.12 and .29<abs(error)<.45:
-                target = math.copysign(.06,error)
-            else:
-                target = self.probeTrim
-        step = .18*min(.06,max(0.,t-self.lastTurn))
-        self.probeTrim += float(np.clip(target-self.probeTrim,-step,step))
-
-    def canContinueProbe(self, t, nav):
-        # 完成双视角复核后沿原探测方向续飞。转向偏差超过普通航段阈值仍须刹停。
-        if not (getattr(self,'coldStart',False) and self.overlap and self.stage=='out'
-                and self.turning and not self.backtrack and self.index+1==self.inject
-                and self.restored is not None and 0 <= t-self.restored < .85
-                and self.course is not None and abs(wrap(nav.yaw-self.course))<.35
-                and self.rtlAt is None and not self.tofBrake and self.bypass is None
-                and self.egoRef is None and nav.locked and t-nav.lastFlow<.12 and t-nav.lastAlt<.15
-                and t-max(nav.lastCoupled,nav.lastFix)<.32):
-            return False
-        delta = self.goal-nav.pos[:2]
-        d = np.linalg.norm(delta)
-        return d>.40 and nav.vel[:2]@delta>.10*d
-
-    def bridgeAllowed(self, t, nav):
-        # 转向场边后前视视差很小。只允许刚复核的位置支撑短程光流推进。
-        return ((self.customBoxes or (self.coldRoute and self.crossChecked and t-nav.lastFix<.24))
-                and self.stage=='out' and self.fault is not None
-                and self.restored is not None and self.index+1==self.inject
-                and 0 <= t-self.restored < 6. and nav.locked and self.rtlAt is None
-                and self.egoRef is None and self.bypass is None and not self.tofBrake
-                and np.linalg.norm(self.goal-nav.pos[:2])<2.25
-                and np.linalg.norm(nav.vel[:2])<.8
-                and t-nav.lastFlow<.12 and t-nav.lastAlt<.15
-                and t-max(nav.lastFix,nav.lastCoupled)<4.5)
-
-    def control(self, t, nav, *, up):
-        self.shortBridge = self.bridgeAllowed(t, nav) and t-nav.lastVio>.125
-        if self.lastYaw and t > self.lastYaw[0]:
-            rate = wrap(nav.yaw-self.lastYaw[1])/(t-self.lastYaw[0])
-            self.yawRate += .55*(rate-self.yawRate)
-        self.lastYaw = t, nav.yaw
-        self.yawFeed = None
-        if self.crossing and self.egoRef is not None:
-            # 加速度由估计桨盘法向和阻力计算，按速度方向变化率给 PX4 前馈。
-            v = nav.vel[:2]
-            a = 9.81*up[:2]-1.2*v
-            speed = np.linalg.norm(v)
-            if speed>.23:
-                rate = (v[0]*a[1]-v[1]*a[0]) / max(.18, v@v)
-                aim = v+.06*a
-                if aim@v>0:
-                    self.egoAim = aim
-                    self.yawFeed = float(np.clip(rate,-2.15,2.15))
-            else:
-                if np.linalg.norm(self.egoAim)>.10:
-                    self.yawFeed = 0.
-        elif self.egoRef is not None and np.linalg.norm(nav.vel[:2]) > .35:
-            # 曲线换轨瞬间以估计速度为主，补偿约 0.3 s 的转向响应。
-            projected = nav.vel[:2]+.30*(9.81*up[:2]-1.2*nav.vel[:2])
-            if projected@self.egoAim>0.:
-                self.egoAim = .66*projected+.34*self.egoAim
-        self.guidance(nav)
-        self.arrivalYaw = self.dockCapture = False
-        if self.customBoxes and self.stage=='home' and self.finalLeg:
-            # 绕行样条仍可能有终速。P01 下视锁定后交回位置环，测距制动仍优先。
-            d = np.linalg.norm(self.home-nav.pos[:2])
-            self.dockCapture = d<.43 and t-nav.lastTag<.12 and t-nav.lastAlt<.14
-            if self.dockCapture:
-                self.dockSpeed = .42
-        if self.customBoxes and self.stage=='out' and self.rtlAt is None and not self.returning:
-            d = np.linalg.norm(self.goal-nav.pos[:2])
-            dock = self.index+1==len(self.points) and np.linalg.norm(self.goal-self.home)<.01
-            self.dockCapture = dock and d<.43 and t-nav.lastTag<.12 and t-nav.lastAlt<.14
-            self.arrivalYaw = (self.points[self.index].get('yaw') is not None
-                               and self.egoRef is None and self.bypass is None and not self.tofBrake
-                               and d<.2 and np.linalg.norm(nav.vel[:2])<.29)
-            if self.dockCapture and self.points[self.index].get('yaw') is None and d<.17 and (
-                    np.linalg.norm(nav.vel[:2])<.23 and not self.tofBrake and self.bypass is None):
-                self.arrivalYaw = True
-                self.yawFeed = None
-        self.departProbe = self.canProbeDeparture(t,nav)
-        self.continueProbe = self.canContinueProbe(t,nav)
-        if self.stage=='probe' and getattr(self,'coldStart',False):
-            self.trimProbe(t,nav)
-        # 返航转向末段保持小幅平移，保留单目视差。受相同的测距和速度上限约束。
-        self.returnCreep = (self.crossing and self.stage=='home' and self.finalLeg and self.turning
-                            and self.rtlAt is None and not self.tofBrake and self.course is not None
-                            and np.linalg.norm(nav.pos[:2]-self.home)>1.35
-                            and abs(wrap(nav.yaw-self.course))<1.25)
-        if self.surveyGap and self.surveyGap.blocked:
-            # 断流时在观察高度制动，避免折返爬升撞上静止初始化的垂速门槛。
-            target = self.targetZ
-            try:
-                self.targetZ = self.base_z+self.points[-1]['h']
-                return super().control(t, nav, up=up)
-            finally:
-                self.targetZ = target
-        return super().control(t, nav, up=up)
-
-    def guidance(self, nav):
-        # 平移阶段只读导航估计。新段先原地转向，停稳后才能执行指定的到点朝向。
-        if self.stage not in ('out', 'back_entry', 'home'):
+        if not self.shockQuiet or t-nav.lastFlow > .12 or t-nav.lastAlt > .12:
+            self.stableSince = None
             return
-        target = self.approach if self.stage == 'home' and not self.finalLeg else self.goal
-        delta = (target if self.bypass is None else self.bypass)-nav.pos[:2]
-        d = np.linalg.norm(delta)
-        speed = np.linalg.norm(nav.vel[:2])
-        if self.rtlAt is not None and not self.returning:
+        if self.stableSince is None:
+            self.stableSince = t
+        if t-self.stableSince < .25:
             return
-        if self.fault is not None and self.restored is None and not self.flowBypass:
-            return
-        if self.egoRef is not None:
-            self.turning = False
-            if np.linalg.norm(self.egoAim) > .13:
-                self.course = math.atan2(self.egoAim[1],self.egoAim[0])
-            return
-        if (self.moving or self.coldRoute or self.directReturn) and self.stage == 'home' and self.finalLeg:
-            self.dockSpeed = min(1.85, .39+1.58*max(0.,d-.66))
-        if self.surveyDirect and self.rtlAt is None and self.stage == 'home' and self.finalLeg:
-            self.dockSpeed = min(1.3, .46+1.08*max(0.,d-.48))
-        if self.stage == 'home' and self.finalLeg and self.bypass is None and (
-                (d <= .10 and speed <= .16) or ((self.moving or self.coldRoute or self.surveyThrough) and d < .23 and speed < .38)):
-            self.holdAngle = True
-        if self.holdAngle:
-            self.turning = False
-            return
-        if d > .20 or self.course is None:
-            if d > .10:
-                self.course = math.atan2(delta[1],delta[0])
-            else:
-                self.course = nav.yaw
-        if self.turning:
-            angle, cmd, rate = (.19,.10,.90) if self.moving or self.coldRoute else (.075,.055,.22)
-            if 'observe' in self.plan:
-                angle, cmd, rate = .13,.08,.48
-            self.turning = (d>.10 and (abs(wrap(nav.yaw-self.course)) > angle
-                                      or abs(wrap(self.commandYaw-self.course)) > cmd
-                                      or abs(self.yawRate) > rate))
-        elif d > .4 and abs(wrap(nav.yaw-self.course)) > .35:
-            self.turning = True
+        self.hold = nav.pos[:2]+.25*nav.vel[:2]
+        self.goal = self.hold.copy()
+        self.scanAt = t
+        self.scanYaw = nav.yaw
+        self.extraSweep = self.viewOffset = 0.
+        self.change(t, 'brake')
+        self.record(t, 'relock_start')
 
-    def reference(self, t):
-        if self.stage in ('out','back_entry'):
-            target, cap = self.goal, self.speed
-            if self.dockSpeed is not None:
-                cap = min(cap, self.dockSpeed)
-            if self.restored is not None:
-                cap = min(cap, .36+1.10*(t-self.restored))
-        else:
-            target,cap,heading = super().reference(t)
-            if self.stage in ('brake','settle','probe'):
-                if self.stage == 'brake':
-                    heading = self.scanYaw
-                elif self.stage=='probe' and getattr(self,'coldStart',False):
-                    heading += self.probeTrim
-                elif self.coldRoute and getattr(self,'activeHeading',None) is not None:
-                    heading -= np.clip(.13*self.yawRate,-.23,.23)
-                self.commandYaw = heading
-                self.turnRate, self.lastTurn = 0., t
-                if (self.moving or getattr(self,'coldStart',False)) and self.stage=='probe':
-                    # 探测阶段仍需保持双视角基线。侧向取视差时限制横移速度。
-                    return target, min(cap,.285 if self.crossing else .34), heading
-                return target, min(cap,.16), heading
-            if self.stage in ('align','descend'):
-                return target,cap,self.slewYaw(t,self.homeYaw)
-            if self.stage != 'home':
-                return target,cap,heading
-        if (self.moving or self.coldRoute or self.surveyDirect or self.directReturn) and self.stage=='home' and self.finalLeg and self.dockSpeed is not None:
-            cap = self.dockSpeed
-        heading = self.commandYaw if self.course is None else self.course
-        if self.arrivalYaw:
-            yaw = self.points[self.index].get('yaw')
-            heading = self.homeYaw if yaw is None else math.radians(yaw)
-        if self.holdAngle:
-            heading = self.homeYaw if self.stage=='home' else math.radians(self.points[self.index]['yaw'])
-            cap = min(cap,.18)
-            if np.linalg.norm(self.goal-self.home) <= .01 and not self.aligned:
-                target = self.home+self.turnOffset
-        if self.surveyGap and self.surveyGap.blocked:
-            # 断流时只允许转向，以当前光流速度制动，测距仍闭环。
-            cap = 0.
-        if self.turning or (self.rtlAt is not None and not self.returning):
-            cap = 0.
-            if self.returnCreep:
-                nearCourse = self.course is not None and abs(wrap(self.course-self.commandYaw)) < .32
-                cap = .28 if nearCourse and not self.customBoxes else .20
-            elif getattr(self,'continueProbe',False):
-                cap = min(self.speed,.36)
-        if self.returnScan is not None:
-            cap = 0.
-        if self.bypass is not None:
-            target = self.bypass
-        if self.speedGuard is not None:
-            cap = min(cap, self.speedGuard)
-        if self.yawFeed is not None:
-            self.commandYaw = heading
-            self.lastTurn, self.turnRate = t, self.yawFeed
-            return target, cap, heading
-        damp = (.055 if self.crossing else .14) if self.moving or self.coldRoute else .19
-        command = self.slewYaw(t,heading) - np.clip(damp*self.yawRate, -.30, .30)
-        return target, cap, command
+    def attackStep(self, t, nav):
+        option = self.attackTarget(t)
+        if option is None:
+            self.change(t, 'abort', 'attack_target_missing')
+            return
+        center = option['center']
+        if self.attackPhase == 'back':
+            self.goal = self.attackBack[:2].copy()
+            self.targetZ = float(self.attackBack[2])
+            if (np.linalg.norm(nav.pos - self.attackBack) <= .12
+                    and np.linalg.norm(nav.vel) <= .18):
+                self.attackPhase = 'run'
+                self.attackRunAt = t
+                self.attackPrevious = nav.pos.copy()
+                self.attackBest = float('inf')
+                self.record(t, 'attack_runup', self.attackLabel)
+                return
+            if t - self.attackStart > ATTACK_TIMEOUT:
+                self.change(t, 'abort', 'attack_timeout')
+            return
+        span = nav.pos - self.attackPrevious
+        denom = float(span @ span)
+        u = 0. if denom < 1e-12 else float(np.clip((center - self.attackPrevious) @ span / denom, 0., 1.))
+        closest = float(np.linalg.norm(self.attackPrevious + u * span - center))
+        self.attackBest = min(self.attackBest, closest)
+        self.goal = center[:2].copy()
+        self.targetZ = float(center[2])
+        self.attackPrevious = nav.pos.copy()
+        if self.attackRunAt is None or t - self.attackRunAt > ATTACK_TIMEOUT:
+            self.change(t, 'abort', 'attack_timeout')
+
+    def attackControl(self, t, nav, *, up):
+        option = self.attackTarget(t)
+        if option is None:
+            return 0., 0., self.homeYaw, 0.
+        center = option['center']
+        if self.plan.get('observe') == 'outpost' and self.attackPhase == 'run':
+            # 旋转前哨不能追当前板心；按飞行时间迭代预测拦截点。
+            for _ in range(3):
+                guess = self.attackTarget(t + float(np.linalg.norm(center - nav.pos)) / self.attackSpeed)
+                if guess is None:
+                    break
+                center = guess['center']
+        delta = center - nav.pos
+        distance = float(np.linalg.norm(delta))
+        heading = self.slewYaw(t, math.atan2(delta[1], delta[0]))
+        if self.attackPhase == 'back':
+            return self.controller.track(t, nav, None, self.attackBack, heading, None, 'out',
+                                         self.dockZ, mission=self, cap=1.5, up=up)
+        feed = delta / max(distance, 1e-9) * self.attackSpeed
+        attitude = np.array([[math.cos(nav.yaw), -math.sin(nav.yaw), 0.],
+                             [math.sin(nav.yaw), math.cos(nav.yaw), 0.],
+                             [0., 0., 1.]])
+        return self.controller.track(t, nav, attitude, center, heading, feed, 'out', self.dockZ,
+                                     mission=self, cap=self.attackSpeed * 1.2, up=up)
 
     def record(self, t, event, detail=''):
         self.status.append([t, event, detail])
@@ -736,7 +487,7 @@ class WaypointMission(GazeboMission):
         if self.tofBrake or self.bypass is not None:
             self.inside = None
             return
-        if (self.returning and self.surveyThrough and self.index==0 and self.rtlAt is None
+        if (self.returning and not self.attackPending and self.surveyThrough and self.index==0 and self.rtlAt is None
                 and (self.surveyGap is None or self.surveyGap.relocked is not None)
                 and nav.vioReady and t-nav.lastCoupled<.20
                 and abs(nav.pos[2]-self.dockHeight)<.055 and t-nav.lastAlt<.12 and nav.locked
@@ -761,6 +512,9 @@ class WaypointMission(GazeboMission):
             return
         if self.returning:
             self.record(t, 'wp_pass', str(self.index+1))
+            if self.attackPending and self.index == 0:
+                self.beginAttack(t, nav)
+                return
             self.leg(t, self.index-1)
             return
         if active:
@@ -771,6 +525,16 @@ class WaypointMission(GazeboMission):
         if t-self.inside < self.points[self.index]["hold"] or self.waitSurveyReset(t):
             return
         self.record(t, 'wp_reached', str(self.index+1))
+        if self.attack and self.index+1 == len(self.points):
+            if self.plan.get('observe') == 'outpost':
+                # 前哨会旋转，直线后退 2 m 不够 3 m/s，也留不足追踪时间；沿已验证航线回到通过点再加速。
+                self.attackPending = True
+                self.returning = True
+                self.record(t, 'wp_return')
+                self.leg(t, self.index - 1)
+            else:
+                self.beginAttack(t, nav)
+            return
         if self.index+1 < len(self.points):
             self.leg(t, self.index+1)
         elif np.linalg.norm(self.goal-self.home) <= .01:
@@ -792,6 +556,18 @@ class WaypointMission(GazeboMission):
         if self.deadline is not None and t>self.deadline and self.stage!='cut':
             self.change(t, 'abort', 'mission_timeout')
             return
+        if self.stage == 'attack':
+            if not armed or not offboard:
+                self.change(t, 'abort', 'control_lost')
+            else:
+                self.attackStep(t, nav)
+            return
+        if self.stage == 'stabilize':
+            if not armed or not offboard:
+                self.change(t, 'abort', 'control_lost')
+            else:
+                self.stabilizeStep(t, nav)
+            return
         if self.stage in ('out', 'back_entry'):
             if not armed or not offboard:
                 self.change(t, 'abort', 'control_lost')
@@ -800,6 +576,13 @@ class WaypointMission(GazeboMission):
             return
         if self.stage in BRIDGING:
             old = self.stage
+            if self.retreating and self.stage == 'settle':
+                if np.linalg.norm(nav.pos[:2]-self.hold) < .20 or t-self.since > 6.:
+                    self.retreating = False
+                    self.hold = self.goal = nav.pos[:2].copy()
+                    self.scanAt = t
+                    self.searchSince = t
+                    self.record(t,'shock_scan')
             # 从当前估计位置和航段方向确定保持点与第二视角。
             self._returnNav = nav
             try:
@@ -809,7 +592,7 @@ class WaypointMission(GazeboMission):
             direction = self.segment/max(self.length, 1.e-6)
             if ((self.overlap or (getattr(self,'coldStart',False) and not self.moving))
                     and self.stage=='probe' and self.resetAt is not None):
-                offset = self.xy[self.index]-self.hold
+                offset = (self.home if self.shockActive and self.rtlAt is not None else self.xy[self.index])-self.hold
                 # retrySeed 已核对地图、光流和高度。首次重试即回退取视差，避免在探测末端悬停。
                 retry = nav.epoch==2 and self.crossChecked and self.confirm>=3 and t-nav.lastFix<.21
                 stale = (self.mapReadyAt is not None and t-self.mapReadyAt>.40 and
@@ -826,6 +609,18 @@ class WaypointMission(GazeboMission):
                 # 自定义任务沿已通过的航迹回退取视差，避免进一步逼近场边。
                 reach = -.36 if self.customBoxes else .53
                 self.goal = self.hold+offset*min(1.,reach/max(.01,np.linalg.norm(offset)))
+            elif self.shockActive and old == 'brake' and self.stage == 'settle':
+                # 贴网时先向场内转，再从两个独立视角配准。
+                if getattr(self,'activeHeading',None) is None:
+                    self.scanYaw = math.atan2(-nav.pos[1], -nav.pos[0])
+                    if self.backoff is not None:
+                        self.retreating = True
+                        self.hold = self.hold + self.backoff
+                        self.goal = self.hold.copy()
+                        self.record(t, 'shock_backoff', round(float(np.linalg.norm(self.backoff)),3))
+                        self.backoff = None
+            elif self.shockActive and self.stage == 'probe':
+                self.goal = self.hold + .26*np.array([math.cos(self.scanYaw), math.sin(self.scanYaw)])
             elif (old == 'brake' and self.stage == 'settle' and self.speed > 1.8
                   and not getattr(self,'coldStart',False)):
                 self.hold += (.0 if self.moving else .04)*direction

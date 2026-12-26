@@ -14,12 +14,12 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from simulation import rmuc2027_front_render as render
-from simulation.rmuc2027_airframe175 import load
+from simulation.sensors import rmuc2027_front_render as render
+from simulation.airframes.rmuc2027_airframe175 import load
 from perception.rmuc2027_downward import GroundMap
-from simulation.rmuc2027_fast_front import FastFront, COLOR_LIBRARY
-from perception.rmuc2027_scene_vision import FIELD_MODELS, _sdf, loadScene
-from rmuc2027_station.mission_plan import terrain
+from simulation.sensors.rmuc2027_fast_front import FastFront, COLOR_LIBRARY
+from simulation.worlds.rmuc2027_scene_vision import FIELD_MODELS, _sdf, loadScene
+from maps.rmuc2027_terrain import terrain
 
 
 BANDS = np.linspace(.45, 2.95, 5)

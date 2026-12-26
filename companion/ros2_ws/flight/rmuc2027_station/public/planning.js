@@ -17,7 +17,7 @@ export function tmfProfile(size){
 }
 export function movingPlan(n,size,team){
   if(![1,2,3].includes(n))return null;
-  const plan=clone(fast);
+  const plan=clone(fast);plan.radar_board=true;
   if(size===16||size===32)plan.tmf_size=size;
   plan.name=movingName(n);plan.moving=n;plan.fault=1;plan.crossing=preset(n);plan.points[1].speed=2.5;
   return team==='red'?turnTeam(plan,'red'):plan;
@@ -27,7 +27,7 @@ function onMovingRoute(m){
   return (m.fault===2||m.fault===1&&m.crossing)&&m.points.length===2&&!m.obstacle&&m.points.every((p,i)=>
     p.yaw==null&&['x','y','h','hold'].every(k=>p[k]===route.points[i][k]));
 }
-const empty=()=>({name:'新航线',points:[],fault:0,gap:2.2});
+const empty=()=>({radar_board:true,name:'新航线',points:[],fault:0,gap:2.2});
 const keys=['x','y','h','speed','hold'];
 const storage='bb.27uc.plans.v1';
 function read(){
@@ -41,9 +41,8 @@ export function planner({check,start,canStart,current,offline=false}){
   let via=new Set(),inspection=null,home=homeFor();
   const anchor=i=>!!mission.editable&&i===mission.points.length-1;
   const team=()=>inspection?.team??mission.team??'blue';
-  const radarOn=()=>inspection?.radar??(mission.radar_board===true);
   function withRadar(plan){
-    if(radarOn())plan.radar_board=true;
+    plan.radar_board=true;
     return plan;
   }
   const displayPoints=()=>inspection?inspection.plan?.points??[]:mission.points;
@@ -74,14 +73,14 @@ export function planner({check,start,canStart,current,offline=false}){
   }
   function buttons(){
     if(offline)$('runPlan').textContent='校验并导出 JSON';
-    $('radarBoard').disabled=inspection?inspection.busy||inspection.legacy:busy;
     if(inspection){
       $('runPlan').disabled=inspection.busy||!canStart()||!inspection.plan;
       $('checkPlan').disabled=inspection.busy||inspection.legacy;
       $('previewSurvey').disabled=inspection.busy||!inspection.plan;
-      $('editSurvey').disabled=$('appendSurvey').disabled=inspection.busy||!inspection.plan;
+      $('editSurvey').disabled=$('appendSurvey').disabled=inspection.busy||!inspection.plan||inspection.attack;
       $('team').disabled=inspection.busy;
-      $('appendSurvey').hidden=!!mission.observe||!mission.points.length||mission.points.length>=12||endsAtHome()||!!(mission.moving&&!mission.crossing);
+      $('attackMode').disabled=inspection.busy||inspection.legacy;
+      $('appendSurvey').hidden=!!mission.observe||!mission.editable||inspection.attack||!mission.points.length||mission.points.length>=12||endsAtHome()||!!(mission.moving&&!mission.crossing);
       return;
     }
     const invalid=!mission.points.length||!!obstacleIssue()||!!heightIssue();
@@ -109,14 +108,6 @@ export function planner({check,start,canStart,current,offline=false}){
   }
   $('tmfSize').onchange=()=>{
     remember();mission.tmf_size=Number($('tmfSize').value);refresh();
-  };
-  $('radarBoard').onchange=()=>{
-    const on=$('radarBoard').checked;
-    if(inspection)return chooseTask(inspection.kind,inspection.legacy,team(),on);
-    remember();
-    if(on)mission.radar_board=true;
-    else delete mission.radar_board;
-    refresh();
   };
   const scenarios=$('movingScenarios').querySelectorAll('button');
   for(const b of scenarios){
@@ -216,7 +207,7 @@ export function planner({check,start,canStart,current,offline=false}){
     }
     playback=requestAnimationFrame(play);
   };
-  function chooseTask(kind,legacy=false,side=mission.team,radar=radarOn()){
+  function chooseTask(kind,legacy=false,side=mission.team,attack=false){
     if(kind&&!sceneName(kind))return say('不支持此观测场景。',true);
     if(!kind&&!inspection){
       if(mission.editable){
@@ -230,7 +221,7 @@ export function planner({check,start,canStart,current,offline=false}){
     stopPreview();
     revision++;
     if(kind&&!inspection)boxEditor.pause();
-    inspection=kind?{kind,legacy,radar,team:side??'blue',plan:null,busy:false}:null;
+    inspection=kind?{kind,legacy,team:side??'blue',attack:attack===true,plan:null,busy:false}:null;
     $('planner').classList.toggle('observing',!!inspection);
     $('inspection').hidden=$('inspectionHint').hidden=!inspection;
     $('checkPlan').textContent=inspection?'复核航线':'检查并绕障';
@@ -240,29 +231,30 @@ export function planner({check,start,canStart,current,offline=false}){
     if(legacy)return say('旧版航线未区分阵营，请在上方重新选择'+sideName(team()==='blue'?'red':'blue')+'观测任务。',true);
     if(inspection)return checkInspection(false);
   }
-  async function changeKind(kind){
-    if(!kind||!mission.editable||inspection)return chooseTask(kind,false,team());
+  async function changeKind(kind,attack=false){
+    if(!kind||!mission.editable||inspection)return chooseTask(kind,false,team(),attack);
     if(kind===mission.observe||busy)return;
     const side=team(),version=++revision;
     busy=true;buttons();
     try{
-      const reply=await check(surveyRequest(kind,side==='red'?side:null,radarOn()));
+      const reply=await check(surveyRequest(kind,side==='red'?side:null,attack));
       if(version!==revision||$('planner').hidden)return;
-      const fixed=fixedRoute(kind,reply,side,radarOn());
+      const fixed=fixedRoute(kind,reply,side,attack);
       remember();
       if(mission.name===targetName(mission.observe,side)+' · 非接触观测')mission.name=fixed.name;
       mission.observe=kind;
+      if(attack)mission.attack=true;else delete mission.attack;
       mission.points[mission.points.length-1]=clone(fixed.points.at(-1));
       refresh();fit();
       say('已换为'+targetName(kind,side)+'观测点。保留途经点和障碍物，请重新检查航线。');
     }catch(e){if(version===revision)say(e.message,true)}
     finally{busy=false;buttons()}
   }
-  for(const b of taskButtons)b.onclick=()=>changeKind(b.dataset.observe);
+  for(const b of taskButtons)b.onclick=()=>changeKind(b.dataset.observe,inspection?.attack===true);
   $('team').onchange=()=>{
     const next=$('team').value;
     if(next===team())return;
-    if(inspection)return chooseTask(inspection.kind,false,next);
+    if(inspection)return chooseTask(inspection.kind,false,next,inspection.attack);
     if(mission.moving&&!mission.crossing){
       $('team').value=team();
       return say('旧版单箱仅支持蓝方。请改选三箱或手动布障。',true);
@@ -271,7 +263,7 @@ export function planner({check,start,canStart,current,offline=false}){
     say('已切到'+sideName(next)+' P01，航点和箱体绕场地中心旋转 180°。执行前会重新检查净空。');
   };
   function editSurvey(append){
-    if(!inspection?.plan||inspection.busy)return;
+    if(!inspection?.plan||inspection.busy||inspection.attack)return;
     const task=clone(inspection.plan);
     task.editable=true;
     if(mission.tmf_size)task.tmf_size=mission.tmf_size;
@@ -293,8 +285,8 @@ export function planner({check,start,canStart,current,offline=false}){
   $('restoreDraft').onclick=()=>chooseTask('');
   function drawInspection(){
     const {kind,plan,legacy}=inspection,points=plan?.points??[];
-    $('inspectionLabel').textContent=legacy?'请重新选择观测任务':targetName(kind,team())+'观测';
-    $('runPlan').textContent='执行观测并回库';
+    $('inspectionLabel').textContent=legacy?'请重新选择观测任务':targetName(kind,team())+(inspection.attack?'装甲板攻击':'观测');
+    $('runPlan').textContent=inspection.attack?'执行装甲板攻击':'执行观测并回库';
     $('planSum').textContent=legacy?'旧版航线':plan?points.length+' 点 · 往返约 '+(2*distance(points)).toFixed(2)+' m':'等待预检';
     const path=$('inspectionPath');
     path.replaceChildren();
@@ -324,16 +316,16 @@ export function planner({check,start,canStart,current,offline=false}){
     const {kind,plan}=task;
     task.busy=true;buttons();say('正在复核固定航线…');
     try{
-      const reply=await check(surveyRequest(kind,task.team==='red'?task.team:null,task.radar));
+      const reply=await check(surveyRequest(kind,task.team==='red'?task.team:null,task.attack));
       if(task!==inspection)return;
-      task.plan=fixedRoute(kind,reply,task.team,task.radar);
+      task.plan=fixedRoute(kind,reply,task.team,task.attack);
       drawInspection();fit();
       if(plan&&routeKey(plan)!==routeKey(task.plan)){
         say('服务端模板已更新，请核对新航线后再执行。',true);
         return;
       }
       const warning=(reply.warnings||[]).join(' ');
-      say(warning||'航线检查通过。观测结果不影响返航。',!!warning);
+      say(warning||(task.attack?'航线检查通过。观测结束后将后退并撞击所选装甲板。':'航线检查通过。观测结果不影响返航。'),!!warning);
       if(run&&!$('planner').hidden){
         if(!canStart())return say('当前无法启动，请稍后重试。',true);
         const exported=await start(task.plan,2*distance(task.plan.points),false,warning);
@@ -348,12 +340,14 @@ export function planner({check,start,canStart,current,offline=false}){
     }
   }
   function refresh(keep=false){
+    $('attackMode').checked=inspection?.attack===true;
+    $('attackHelp').hidden=!inspection?.attack;
     const side=team();
     home=homeFor(side);
-    $('radarBoard').checked=radarOn();
     $('radarSide').textContent=sideName(side)+' · 前视单目';
     $('team').value=side;$('team').classList.toggle('red',side==='red');
     $('team').disabled=!!inspection?.busy;
+    $('attackMode').disabled=!!inspection&&(inspection.busy||inspection.legacy);
     const kind=inspection?inspection.kind:mission.observe||'';
     for(const b of taskButtons){
       const selected=!inspection?.legacy&&b.dataset.observe===kind;
@@ -505,6 +499,10 @@ export function planner({check,start,canStart,current,offline=false}){
     heading(index,Math.round(Math.atan2(home.y-p.y,home.x-p.x)*1800/Math.PI)/10);
     dragging=false;
   }
+  $('attackMode').onchange=()=>{
+    if(!inspection||inspection.legacy||inspection.busy)return;
+    chooseTask(inspection.kind,false,inspection.team,$('attackMode').checked);
+  };
   for(const b of $('cruise').querySelectorAll('button'))b.onclick=()=>{
     remember();mission.points[index].speed=Number(b.dataset.speed);refresh();
   };
@@ -535,11 +533,11 @@ export function planner({check,start,canStart,current,offline=false}){
     saved.forEach((p,i)=>menu.add(new Option(p.name,String(i))));
   }
   function load(p){
-    if(p.observe&&(!p.editable||legacySurvey(p)))return chooseTask(p.observe,legacySurvey(p),p.team??'blue',p.radar_board===true);
+    if(p.observe&&(!p.editable||legacySurvey(p)))return chooseTask(p.observe,legacySurvey(p),p.team??'blue',p.attack===true);
     if(inspection)chooseTask('');
     remember();
     const {_inserted=[],...plan}=clone(p);
-    boxEditor.setMode();mission=plan;via=new Set(mission.points.filter((_,i)=>_inserted.includes(i+1)));
+    boxEditor.setMode();mission=withRadar(plan);via=new Set(mission.points.filter((_,i)=>_inserted.includes(i+1)));
     index=mission.points.length?0:-1;refresh();fit();
   }
   $('addPoint').onclick=()=>{
@@ -621,7 +619,7 @@ export function planner({check,start,canStart,current,offline=false}){
       if((request.team??'blue')!==(p.team??'blue')||p.observe!==request.observe||
           request.observe&&(p.observe_side!==request.observe_side||!p.editable))
         return say('校验未保留阵营或观测任务，已取消操作。',true);
-      if((request.radar_board??false)!==(p.radar_board??false))
+      if(p.radar_board!==true)
         return say('校验未保留雷达双板设置，已取消操作。请检查仿真服务版本。',true);
       if((request.tmf_size??32)!==(p.tmf_size??32))
         return say('校验未保留 TMF8829 分区模式，已取消操作。请检查仿真服务版本。',true);

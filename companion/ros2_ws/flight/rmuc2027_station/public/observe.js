@@ -5,10 +5,11 @@ export const opponent=team=>team==='red'?'blue':'red';
 export const legacySurvey=mission=>!!mission?.observe&&mission.observe_side!==opponent(mission.team);
 export const targetName=(key,team)=>sceneName(key)?sideName(opponent(team))+sceneName(key):null;
 
-export function surveyRequest(kind,team,radar){
+export function surveyRequest(kind,team,attack=false){
   const request={observe:kind};
   if(team)request.team=team;
-  if(radar===true)request.radar_board=true;
+  request.radar_board=true;
+  if(attack===true)request.attack=true;
   return request;
 }
 
@@ -17,12 +18,13 @@ export function startRequest(mission){
   if(!sceneName(mission.observe))throw new Error('未知观测场景');
   if(legacySurvey(mission))throw new Error('请重新选择对方观测任务。');
   if(mission.editable)return mission;
-  return surveyRequest(mission.observe,mission.team,mission.radar_board);
+  return surveyRequest(mission.observe,mission.team,mission.attack===true);
 }
 
-export function fixedRoute(kind,reply,team='blue',radar=false){
+export function fixedRoute(kind,reply,team='blue',attack=false){
   const m=reply?.mission;
-  if((m?.radar_board??false)!==radar)throw new Error('校验未保留雷达双板设置，请检查仿真服务版本。');
+  if(m?.radar_board!==true)throw new Error('校验未保留雷达双板设置，请检查仿真服务版本。');
+  if(Boolean(m?.attack)!==Boolean(attack))throw new Error('校验未保留装甲板攻击设置，请检查仿真服务版本。');
   if(!sceneName(kind)||m?.observe!==kind||(m.team??'blue')!==team||legacySurvey(m)||!Array.isArray(m.points)||!m.points.length||
       m.moving||m.crossing||m.obstacle||m.manual||reply.inserted?.length||
       !m.points.every(p=>p&&[p.x,p.y,p.h,p.speed,p.hold].every(Number.isFinite)))
@@ -31,7 +33,7 @@ export function fixedRoute(kind,reply,team='blue',radar=false){
 }
 
 export function routeKey(m){
-  return JSON.stringify([m.observe,m.observe_side,m.fault,m.gap,m.points.map(p=>[p.x,p.y,p.h,p.speed,p.hold,p.yaw])]);
+  return JSON.stringify([m.observe,m.observe_side,!!m.attack,m.fault,m.gap,m.points.map(p=>[p.x,p.y,p.h,p.speed,p.hold,p.yaw])]);
 }
 
 // 新架次只展示与当前原图同一架次、同一帧号的识别图。
@@ -59,6 +61,21 @@ export function observationState(flight,live,stage,finished){
   const name=(legacy?sceneName:targetName)(flight.mission?.observe,flight.mission?.team);
   if(!name)return null;
   const score={...flight.summary,...flight.score};
+  if(flight.mission?.attack){
+    const ok=score.attack_ok;
+    let detail;
+    if(live){
+      detail=finished?'攻击结束':stage==='attack'?'加速撞击中':flight.state==='running'?'前往观测点':'准备攻击';
+    }else{
+      const passed=ok===1?true:ok===0?false:null;
+      detail=passed==null?'等待判读':passed?'撞击成功':'攻击未通过';
+      if(Number.isFinite(score.attack_speed_mps))detail+=' · 撞击 '+score.attack_speed_mps.toFixed(2)+' m/s';
+      if(Number.isFinite(score.attack_impact_s))detail+=' @ '+score.attack_impact_s.toFixed(2)+' s';
+      if(ok===0&&score.attack_note==='too_slow')detail+=' · 低于 3 m/s';
+      return {label:name+'装甲板攻击 · '+detail,passed,evidence:null,plates:true,frame:null,stamp:score.attack_impact_s};
+    }
+    return {label:name+'装甲板攻击 · '+detail,passed:null,evidence:null,plates:true,frame:null,stamp:null};
+  }
   const plates=score.observation_mode==='live'||Array.isArray(flight.images?.plates);
   let detail,passed;
   if(live){

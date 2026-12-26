@@ -132,3 +132,18 @@ class FrontTracks:
         caption(image, f'VIO   {status}    {len(tips)} pts    {lost} lost', CYAN if tips else AMBER)
         target = path.with_name('tracks_'+path.stem.removeprefix('front_')+'.jpg')
         writeOverlay(target, image, **self.record)
+
+
+def recordFrame(front, image, capture, state, result, radar, path):
+    if not hasattr(front, '_trackOverlay'):
+        front._trackOverlay = FrontTracks()
+    front._trackOverlay.update(capture[0],state)
+    if path:
+        raw = cv2.cvtColor(image,cv2.COLOR_RGB2BGR) if image.ndim == 3 else image
+        if not cv2.imwrite(str(path),raw):
+            raise OSError(path)
+        if radar and result[3] is not None:
+            front._trackOverlay.record['radar_pixels'] = result[3].pixels.tolist()
+        front._trackOverlay.save(path,raw)
+        if getattr(front,'review',None) is not None:
+            front.review.submit(path,capture[0],raw)

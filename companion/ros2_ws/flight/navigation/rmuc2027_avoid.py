@@ -6,8 +6,8 @@ import time
 import cv2
 import numpy as np
 
-from rmuc2027_station import mission_plan as field
-from onboard.rmuc2027_tof_input import TofFrame, TofInput, project
+from mission import rmuc2027_plan as field
+from perception.rmuc2027_tof_input import TofFrame, TofInput, project
 
 N, C, STEP = 101, 50, .07
 

@@ -136,3 +136,18 @@ def test_blind_filter():
     nav.refine=lambda *a:[mirror(p)]
     reply=nav.locate(rgb,0.,0.,1.)
     assert reply['reason']=='radar_conflict' and reply['pose'] is None
+
+
+@pytest.mark.parametrize('team',['red','blue'])
+def test_coplanar_xyz(team):
+    from perception.rmuc2027_radar import position3d
+    board,pose,_ = scene(team)
+    pose[1:] += [.25,-.35,.032,-.05,.02]
+    lever = np.array([.056,.03,.018])
+    pixels = project(board,pose,lever)
+    obs = Observation(pixels,80.,np.ptp(pixels[:,0]))
+    xyz,rms = position3d(board,obs,pose[3:],lever)
+    np.testing.assert_allclose(xyz,pose[:3],atol=1e-8)
+    assert rms < 1e-8
+    pose[2] += .2
+    assert position(board,obs,pose,lever) is None

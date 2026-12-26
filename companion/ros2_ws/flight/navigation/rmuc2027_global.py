@@ -90,7 +90,8 @@ def poseDistance(a,b):
 
 
 class GlobalRetriever:
-    def __init__(self,indexPath,edges,rangeOffset,*,color=True,threads=2,radar=None):
+    def __init__(self,indexPath,edges,rangeOffset,*,color=True,threads=2,radar=None,refineTilt=False):
+        self.refineTilt = refineTilt
         path=Path(indexPath)
         self.edges=edges
         self.radar=radar
@@ -284,6 +285,9 @@ class GlobalRetriever:
             aligned=frame.register(gray,trial,wide=True,rangeAided=True)
             if aligned.ok:
                 trial[:4]+=aligned.update
+                # 测距约束的配准同时拟合倾角。复投影与量程复核必须使用同一个相机姿态。
+                if self.refineTilt:
+                    trial[4:] = aligned.tilt
                 quality=self.quality(trial,maps)
                 if quality[0]>score-.012 and abs(self.rangeDelta(trial,distance))<abs(dz):
                     pose,fix=trial,aligned

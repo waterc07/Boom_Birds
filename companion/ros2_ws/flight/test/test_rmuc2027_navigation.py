@@ -117,4 +117,4 @@ def test_aircraft_task_snapshot():
     route=checkedRoute(m.plan,n.anchor,SimpleNamespace(margin=lambda *a:1.))
     m.plan['points'][0]['x']=-3.
     assert route['points'][0]['x']==4.6
-    assert route['fault']==0 and route['manual'] is True
+    assert route['fault']==0 and route['manual'] is False

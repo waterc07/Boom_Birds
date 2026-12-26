@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 from control.rmuc2027_flight_core import FlightCore
-from rmuc2027_station.flat_plan import preview, world
+from mission.rmuc2027_flat_plan import preview
+from maps.rmuc2027_flat import world
 
 
 class Flow:

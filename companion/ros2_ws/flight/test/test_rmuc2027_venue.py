@@ -57,11 +57,18 @@ def test_preserve_source_terrain_and_collisions(source, tmp_path):
     before, after = [ET.parse(p).find("world") for p in (source, result)]
     assert source.read_bytes() == original
     assert after.attrib == before.attrib
-    for query in ("plugin", "model[@name='rmuc2027_terrain']", ".//collision"):
+    for query in ("plugin", "model[@name='rmuc2027_terrain']"):
         assert list(map(_canonical, after.findall(query))) == list(map(_canonical, before.findall(query)))
     assert after.findtext("scene/grid") == "false"
     hall = after.find("model[@name='rmuc2027_venue']")
-    assert hall.findtext("static") == "true" and not hall.findall(".//collision")
+    assert hall.findtext("static") == "true"
+    venue.addFenceCollisions(hall)
+    walls = hall.findall("link/collision")
+    assert len(walls) == 4
+    assert {(c.findtext("pose"), c.findtext("geometry/box/size")) for c in walls} == {
+        ("-14 0 1.2 0 0 0", "0.06 15 2.4"), ("14 0 1.2 0 0 0", "0.06 15 2.4"),
+        ("0 -7.5 1.2 0 0 0", "28 0.06 2.4"), ("0 7.5 1.2 0 0 0", "28 0.06 2.4"),
+    }
     visuals = hall.findall("link/visual")
     assert sorted(v.get("name") for v in visuals) == sorted(venue.COLORS)
     for visual in visuals:

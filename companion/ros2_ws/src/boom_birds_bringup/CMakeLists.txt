@@ -31,6 +31,21 @@ install(DIRECTORY config launch
         DESTINATION share/${PROJECT_NAME}
         PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
 
+# 航点进程单独加入 Python 路径，避免 config、control 等短包名影响其他 ROS 节点。
+set(FLIGHT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../flight")
+set(FLIGHT_INSTALL "lib/${PROJECT_NAME}/flight")
+install(PROGRAMS "${FLIGHT_ROOT}/scripts/waypoint_flight" DESTINATION lib/${PROJECT_NAME})
+foreach(module config control maps mission navigation onboard perception planning)
+  install(DIRECTORY "${FLIGHT_ROOT}/${module}" DESTINATION "${FLIGHT_INSTALL}"
+          FILES_MATCHING PATTERN "*.py" PATTERN "*.json"
+          PATTERN "__pycache__" EXCLUDE PATTERN "test_*" EXCLUDE
+          PATTERN "rmuc2027_global_index.py" EXCLUDE PATTERN "rmuc2027_scene_vision.py" EXCLUDE)
+endforeach()
+install(FILES "${FLIGHT_ROOT}/assets/rmuc2027_plates.json" DESTINATION "${FLIGHT_INSTALL}/assets")
+add_library(waypoint_ray SHARED "${FLIGHT_ROOT}/native/rmuc2027_raymap.cpp")
+target_compile_features(waypoint_ray PRIVATE cxx_std_17)
+set_target_properties(waypoint_ray PROPERTIES PREFIX "" OUTPUT_NAME "ray")
+install(TARGETS waypoint_ray LIBRARY DESTINATION "${FLIGHT_INSTALL}/onboard")
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)

@@ -1,1 +1,1 @@
-../../tools/run_aircraft_motor_sitl.py
+../../tools/gazebo/run_aircraft_motor_sitl.py

@@ -9,6 +9,7 @@ RoboMaster 2027 微型智能无人机预研。导航选型已确定；定位、�
 | 需要查什么 | 文档 |
 | --- | --- |
 | 当前完成项、阻塞、标定选择与下一步 | [STATUS](docs/STATUS.md) |
+| 27UC、空地、机载航点与任务包 | [flight 模块入口](companion/ros2_ws/flight/README.md) · [上位机](companion/ros2_ws/flight/rmuc2027_station/README.md) |
 | 环境、构建、部署、子模块 | [ROS 工作空间](companion/ros2_ws/README.md) |
 | 双目运行库、相机标定、预览与性能回放 | [运行库](companion/ros2_ws/src/stereo_depth/README.md) / [标定](companion/ros2_ws/tools/camera_calibration/README.md) / [预览](companion/ros2_ws/tools/depth_preview/README.md) / [回放](companion/ros2_ws/tools/depth_benchmark/README.md) |
 | 采集、IMU / 相机—IMU标定与噪声 | [感知包](companion/ros2_ws/src/boom_birds_sensing/README.md) / [标定工具](companion/ros2_ws/tools/vio_calibration/README.md) |
@@ -34,7 +35,7 @@ git submodule update --init --recursive
 - [双目深度运行库](companion/ros2_ws/src/stereo_depth/README.md)：构建、导入和默认标定；独立操作见[预览](companion/ros2_ws/tools/depth_preview/README.md)与[相机标定](companion/ros2_ws/tools/camera_calibration/README.md)。
 - [PX4](px4/README.md)：独立源码与 FC-001 实板验收步骤。
 
-运行部署使用[独立运行构建入口](companion/ros2_ws/README.md#运行与开发隔离)；标定采集、噪声分析、预览和回放位于工作空间 `tools/`，仿真与 TEST-ONLY 配置归 `boom_birds_sim`，均不进入运行安装树。WSL 合成链路与分层启动方式见 ROS 工作空间说明，真实 VIO 与全导航实机闭环的验收状态见 STATUS。
+运行部署使用[独立运行构建入口](companion/ros2_ws/README.md#运行与开发隔离)；标定采集、噪声分析、预览和回放位于工作空间 `tools/`，ROS 2 仿真与 TEST-ONLY 配置归 `boom_birds_sim`，27UC 和空地网页任务归 `flight/`，这些工具和网页不进入运行安装树。bringup 安装[航点计算入口](companion/ros2_ws/flight/README.md#机载航点计算)，默认记录候选，显式启用后通过 MAVROS 发布姿态目标。WSL 合成链路与分层启动方式见 ROS 工作空间说明，真实 VIO 与全导航实机闭环的验收状态见 STATUS。
 
 ## 系统架构
 
@@ -48,6 +49,8 @@ USB 同帧双目 → 统一采集 / 左右拆分 / 时间戳 / 标定
           轨迹执行 → 控制接口 → Px4Interface → MAVROS → PX4 → ESC
                                   ↑            ↓
                                   └── IMU / 状态
+空地 / 27UC 航点周期 → PX4 姿态目标 ┬→ Gazebo SITL 的 MAVLink 接口
+                                  └→ waypoint_flight → MAVROS（显式启用）
 MTF-02P 独立光流 / 测距 ───────────────────→ PX4
 ```
 
@@ -68,9 +71,9 @@ MTF-02P 独立光流 / 测距 ────────────────�
 
 RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和安装前缀。仿真目标架构为 Gazebo 动力学＋本机 PX4 SITL，复用上述双目 VIO、深度、EGO、会话执行与 Companion 姿态控制。现有力驱动传感器台保留为感知诊断入口；完整闭环仍按阶段实现，当前阶段结果见 STATUS。运行地图已收纳到 `boom_birds_sim/assets/rmuc2027/`，目标配置在 `boom_birds_sim/config/arena/`，均未进入飞行验收。模块分工、真值隔离、时间／坐标契约与交付顺序见[仿真架构](companion/ros2_ws/src/boom_birds_sim/README.md#rmuc2027-仿真架构)。
 
-[空地测试](companion/ros2_ws/flight/rmuc2027_station/README.md#空地测试)使用独立平面世界和按任务配置的训练板。网页顶部切换 27UC、空地和对应的机载离线模式，导入或导出 `boom-birds.route.v1` 任务。两场地与机载适配器共用 [FlightCore.track 和 px4Target](companion/ros2_ws/flight/control/rmuc2027_flight_core.py)。控制律改这里，场地导航与传感器接口见[共用导航入口](companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口)。
+[空地测试](companion/ros2_ws/flight/rmuc2027_station/README.md#空地测试)使用独立平面世界和按任务配置的训练板。网页顶部切换 27UC、空地和对应的机载离线模式，导入或导出 `boom-birds.route.v1` 任务。各场地的仿真与机载适配器共用[航点周期](companion/ros2_ws/flight/navigation/rmuc2027_flight.py)、[FlightCore.track 和 px4Target](companion/ros2_ws/flight/control/rmuc2027_flight_core.py)。控制律改这里。[地图、规划与任务](companion/ros2_ws/flight/README.md#代码入口)不依赖网页服务。场地导航与传感器接口见[共用导航入口](companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口)。
 
-27UC 网页航点任务采用[共用导航入口](companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口)，前视单目、下视光流与测距、TMF8829 和 EGO 共用航点控制。机载数据适配器独立于现有 ROS 2 双目 launch。航点可选[己方雷达双板辅助定位](companion/ros2_ws/flight/rmuc2027_station/README.md#己方雷达双板)。Gazebo 航点断流试验可选[清空位置先验、悬停转向与全场盲检索](companion/ros2_ws/flight/rmuc2027_station/README.md#全场盲检索)。
+27UC 网页航点任务采用[共用导航入口](companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口)，前视单目、下视光流与测距、TMF8829 和 EGO 共用航点控制。机载数据适配器独立于现有 ROS 2 双目 launch。空地与 27UC 航点任务均要求[己方雷达双板辅助定位](companion/ros2_ws/flight/rmuc2027_station/README.md#己方雷达双板)。航点任务的[冲击和振动恢复](companion/ros2_ws/flight/rmuc2027_station/README.md#冲击和振动恢复)使用 IMU 和下视速度检测突停，地图复核后重启 VIO。Gazebo 航点断流试验可选[清空位置先验、悬停转向与全场盲检索](companion/ros2_ws/flight/rmuc2027_station/README.md#全场盲检索)。
 
 ## 工程基线
 
@@ -148,7 +151,7 @@ Windows 可通过 VS Code WSL 模式或 `\\wsl.localhost\Ubuntu-24.04\home\water
 | [boom_birds_sim](companion/ros2_ws/src/boom_birds_sim/README.md) | 合成输入、SIH 真值与场景、Gazebo 传感器录制和回放评估 |
 | `companion/ros2_ws/src/boom_birds_nav/` | Python 模块与 launch 的兼容转发；无第二份实现 |
 | `companion/ros2_ws/src/stereo_depth/` | 双目运行库、原生计算核、默认标定与自动测试夹具 |
-| [`companion/ros2_ws/flight/`](companion/ros2_ws/flight/README.md) | 网页上位机、27UC 与空地仿真、机载离线适配、共用导航和控制 |
+| [`companion/ros2_ws/flight/`](companion/ros2_ws/flight/README.md) | 网页上位机、27UC 与空地仿真、机载航点入口、共用导航和控制 |
 | `companion/ros2_ws/tools/{camera_calibration,vio_calibration,sensor_replay,depth_preview,depth_benchmark}/` | 相机/VIO 标定、噪声、传感器回放、预览与性能工具；不随运行包安装 |
 | `companion/ros2_ws/tools/camera_calibration/output/` | 标定会话输出；由 Git 忽略 |
 | `~/workspace/Boom_Birds-local/boombirds-data/stereo_depth/` | 双目方向候选与深度导出；深度默认写入 `depth_outputs/` |

@@ -11,6 +11,8 @@
 
 往返导航沿用 OpenVINS（同帧双目＋飞控 IMU）与现有控制链。降落时检测下视板，由 Companion 生成 NED 速度和偏航角速度参考，PX4 执行速度闭环。原点起飞仍由现有 VIO 路线完成；原点降落和返航到板附近后的降落使用同一流程。新增引导器的可选 takeoff 路径保留 VIO，达到高度后停在 TAKEOFF_HOLD；尚未实现从该路径自动反向交接到导航。
 
+[航点入口](../../flight/README.md#机载航点计算)复用 MavrosPx4Backend 的 companion_attitude 出口，独占原始姿态话题。verify_only 模式只核验 thrust_scaling，不改参数。默认忽略三个角速度字段，传入 yawRateFlu 时启用机体 FLU 的 Z 轴角速度。
+
 ## 实现位置
 
 - `platform_model.py`：板观测与配置校验；`platform_landing.py`：引导状态机。

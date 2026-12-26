@@ -8,6 +8,8 @@ import subprocess
 import sys
 import threading
 
+from config.runtime import resource
+
 
 def directory(api,key):
     if not isinstance(key,str) or not re.fullmatch('[0-9a-f]{24}',key):
@@ -29,10 +31,10 @@ def start(api,key):
         lock.truncate(0)
         lock.write('flat-'+key)
         lock.flush()
-        env=dict(os.environ,PYTHONPATH=':'.join(map(str,[Path(__file__).resolve().parents[1], Path(__file__).resolve().parents[2]/'.venv/lib/python3.12/site-packages', api.batch.parent/'rmuc2027-landmark-20261220-01/ray'])),
+        env=dict(os.environ,PYTHONPATH=':'.join(map(str,[Path(__file__).resolve().parents[1], Path(__file__).resolve().parents[2]/'.venv/lib/python3.12/site-packages', resource('landmark', dataRoot=api.batch.parent)/'ray'])),
                  OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1')
         with (root/'flight.log').open('xb') as out:
-            proc=subprocess.Popen([sys.executable,'-Bs',str(Path(__file__).with_name('flat_flight.py')),str(root)],
+            proc=subprocess.Popen([sys.executable,'-Bs','-m','simulation.gazebo.flat_flight',str(root)],
                     env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,
                     pass_fds=(lock.fileno(),),start_new_session=True)
         def wait():

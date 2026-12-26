@@ -1,1 +1,1 @@
-../../tools/gazebo_render.py
+../../tools/gazebo/gazebo_render.py

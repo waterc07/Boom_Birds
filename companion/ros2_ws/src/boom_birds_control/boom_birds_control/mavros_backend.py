@@ -27,7 +27,8 @@ class MavrosPx4Backend(MavlinkPx4Backend):
     """
     def __init__(self, node, *, fcu_url="udp://127.0.0.1:14540@127.0.0.1:14580",
                  namespace="/mavros", mavros_node="/mavros_node", target_system=1,
-                 target_component=1, control_mode="px4_position", sih_pid=0, observation_topic=None, **kwargs):
+                 target_component=1, control_mode="px4_position", sih_pid=0, observation_topic=None,
+                 verify_only=False, **kwargs):
         # 父类仅初始化无 I/O 的缓存与校验器；其 legacy connect 从不调用。
         super().__init__(connection="udpin:127.0.0.1:14540", target_system=target_system,
                          target_component=target_component, **kwargs)
@@ -48,6 +49,8 @@ class MavrosPx4Backend(MavlinkPx4Backend):
         from .sih_guard import verifySihProcess
         self._sihReceiptTime = verifySihProcess(int(sih_pid)) if sih_pid else False
         self.control_mode = control_mode
+        self._verifyOnly = verify_only
+        self._scalingAt = self._endpointAt = -math.inf
         self._attitudeScalingReady = False
         self._lastScalingQuery = -math.inf
         self._scalingFuture = None
@@ -183,7 +186,10 @@ class MavrosPx4Backend(MavlinkPx4Backend):
             try:
                 value = f.result().values[0].double_value
                 self._attitudeScalingReady = math.isfinite(value) and abs(value - 1.) < 1e-9
-                if self._attitudeScalingReady: return
+                if self._attitudeScalingReady:
+                    self._scalingAt = self._clock()
+                    return
+                if self._verifyOnly: return
                 from rclpy.parameter import Parameter
                 self._scalingFuture = self._scalingParameters.set_parameters([Parameter("thrust_scaling", value=1.0)])
                 self._scalingFuture.add_done_callback(lambda _: setattr(self, "_scalingFuture", None))
@@ -204,6 +210,7 @@ class MavrosPx4Backend(MavlinkPx4Backend):
         if self._endpointVerified and not valid:
             self._markRestart("mavros_endpoint_changed", self._clock(), self._bootMs or 0, 0)
         self._endpointVerified = valid
+        if valid: self._endpointAt = self._clock()
         if not valid: self._refuse("mavros_endpoint_mismatch", self._fcuUrl, "connect")
 
     def _onSync(self, msg):
@@ -618,13 +625,24 @@ class MavrosPx4Backend(MavlinkPx4Backend):
         self._bump("setpoints_sent")
         return True
 
-    def sendAttitudeSetpoint(self, setpoint):
+    def attitudeReady(self):
+        """航点预发送前核验端点、比例、订阅者和发布冲突。"""
+        return (self._txPathReady()[0] and self._attitudeScalingReady
+                and self._clock() - min(self._scalingAt, self._endpointAt) < 3.
+                and self._attitudePub is not None and self._attitudePub.get_subscription_count() == 1
+                and self._node.count_publishers(self._namespace + "/setpoint_raw/attitude") == 1
+                and self._node.count_publishers(self._namespace + "/setpoint_raw/local") == 0
+                and not self._foreignPosition)
+
+    def sendAttitudeSetpoint(self, setpoint, *, yawRateFlu=None):
         from .attitude_control import rotation
         if self.control_mode != "companion_attitude" or self.sih_setpoint_inhibited:
             self._refuse("control_output_conflict", self.control_mode, "send_attitude_setpoint")
             return False
         try:
             rotation(setpoint.orientation_xyzw)
+            if yawRateFlu is not None and not math.isfinite(yawRateFlu):
+                raise ValueError("yaw_rate_invalid")
             thrust = float(setpoint.thrust)
             if not math.isfinite(thrust) or not 0 <= thrust <= 1: raise ValueError("thrust_bounds")
         except (ValueError, TypeError, AttributeError) as exc:
@@ -641,8 +659,12 @@ class MavrosPx4Backend(MavlinkPx4Backend):
             return False
         msg = self._attitudeType()
         msg.header.stamp = self._node.get_clock().now().to_msg()
-        # 忽略三个机体角速度字段，启用 ENU/FLU 姿态和归一化推力；轴换算由 MAVROS 完成。
-        msg.type_mask = 7
+        if self._verifyOnly and not self.attitudeReady():
+            self._refuse("attitude_tx_not_ready", "unverified output", "send_attitude_setpoint")
+            return False
+        msg.type_mask = 7 if yawRateFlu is None else 3
+        if yawRateFlu is not None:
+            msg.body_rate.z = float(yawRateFlu)
         msg.orientation.x, msg.orientation.y, msg.orientation.z, msg.orientation.w = setpoint.orientation_xyzw
         msg.thrust = thrust
         if (self._node.count_publishers(self._namespace + "/setpoint_raw/attitude") != 1

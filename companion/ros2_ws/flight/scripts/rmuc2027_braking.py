@@ -15,20 +15,22 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from simulation.rmuc2027_airframe175 import select
+from simulation.airframes.rmuc2027_airframe175 import select
 from mission.rmuc2027_guidance import (BRIDGING, BrakingMission, AttitudeMission as GazeboMission,
                                MovingMap, seedAfterLoss)
 from perception import rmuc2027_downward as downward
-from simulation import rmuc2027_sih as sih
+from simulation.sih import rmuc2027_sih as sih
 from scripts.rmuc2027_closed_loop import simImu, save, OLD, TRACK
 from perception.rmuc2027_down_lk import DownwardLK
 from perception.rmuc2027_edge_fit import EdgeMap
-from simulation.rmuc2027_fast_front import FastFront
+from simulation.sensors.rmuc2027_fast_front import FastFront
 from scripts.rmuc2027_realtime import TimedNavigator, PacketClock, configure, geometry, rangeGeometry
 from navigation.rmuc2027_recovery import DockAnchor, angles
-from control.rmuc2027_flight_core import FlightCore
+from control.rmuc2027_flight_core import FlightCore, groundTarget
+from navigation.rmuc2027_flight import WaypointFlight, recoveryScan
+from mission.rmuc2027_route import readRoute, routePackage, waypointOptions
 from navigation.rmuc2027_navigation import NavigationRuntime, Telemetry, FrontInput
-from simulation.rmuc2027_sih import Vehicle, YAW0
+from simulation.sih.rmuc2027_sih import Vehicle, YAW0
 from navigation.rmuc2027_track import wrap
 
 
@@ -213,7 +215,7 @@ def _run(args, airframe, plan=None):
     crossing = plan.get('crossing') if plan else None
     if crossing:
         from dataclasses import replace
-        from simulation.rmuc2027_gz_hover import TURN_PARAMS
+        from simulation.gazebo.rmuc2027_gz_hover import TURN_PARAMS
         airframe = replace(airframe,params={**airframe.params, **TURN_PARAMS})
     airframe.write(root, downward.CENTER)
     cv2.setNumThreads(1)
@@ -221,7 +223,7 @@ def _run(args, airframe, plan=None):
     from raymap import Mesh
     gpu = Path(os.environ['BB_GPU_SCENE']) if plan and os.environ.get('BB_GPU_SCENE') else None
     if gpu:
-        from perception.rmuc2027_scene_vision import loadScene
+        from simulation.worlds.rmuc2027_scene_vision import loadScene
         mesh,_ = loadScene(os.environ['BB_RAY_LIBRARY'],None,gpu)
     elif plan and os.environ.get('BB_RAY_LIBRARY'):
         from simulation.rmuc2027_sim_runtime import SceneMesh
@@ -234,7 +236,7 @@ def _run(args, airframe, plan=None):
     boxes = []
     moving = plan.get('moving', 0) if plan else 0
     if plan:
-        from rmuc2027_station.mission_plan import sim_boxes
+        from mission.rmuc2027_plan import sim_boxes
         from navigation.rmuc2027_avoid import DepthStream
         boxes = sim_boxes(plan)
     front = None if gpu else FastFront(library=args.build/'front/fast.so', color=bool(plan), boxes=boxes)
@@ -250,8 +252,9 @@ def _run(args, airframe, plan=None):
     controller = GazeboMission if args.gazebo_scene else BrakingMission
     gap = None
     if plan is not None:
-        route = {k: plan[k] for k in ('points','fault','gap','observe','name','team','manual','tmf_size') if k in plan}
-        route.update(crossing=bool(crossing),moving=bool(moving))
+        plan['radar_board'] = True
+        _, task = readRoute(routePackage('27uc', plan))
+        route = waypointOptions(task, experiment=plan)
         mission = WaypointMission(route, root/'return.request', anchor=anchor)
         if gpu and 'observe' in plan and os.environ.get('BB_SURVEY_GAP_S'):
             from mission.rmuc2027_survey_gap import SurveyGap
@@ -261,7 +264,7 @@ def _run(args, airframe, plan=None):
         mission = controller(args.route,args.speed,args.trigger,args.gap,args.fault_mode,anchor=anchor)
     radarBoard = None
     boardPath = os.environ.get('BB_RADAR_BOARD')
-    if plan and plan.get('radar_board') and not boardPath:
+    if plan and args.gazebo_scene and gpu and not boardPath:
         boardPath = str(Path(__file__).resolve().parents[1]/'assets/rmuc2027_radar_sim.json')
     if boardPath is not None:
         if not (args.sim_only and args.gazebo_scene and gpu and Path(boardPath).is_absolute()):
@@ -277,6 +280,7 @@ def _run(args, airframe, plan=None):
             raise ValueError('BB_GLOBAL_TRIGGER_FRACTION requires a non-overlap blind run and 30% to 68%')
         mission.triggerFraction = float(trigger)
     retriever = None
+    fallback = os.environ.get('BB_SHOCK_INDEX') if plan and gpu and not index and not gap else None
     if index:
         if (not args.sim_only or not args.gazebo_scene or not plan or not mission.inject
                 or gap or 'observe' in plan or not Path(index).is_absolute()):
@@ -289,6 +293,8 @@ def _run(args, airframe, plan=None):
                     survey=bool(plan and 'observe' in plan), blindScan=bool(index))
     drained = 0
     settings = vars(args).copy()
+    if fallback:
+        settings.update(shock_index=fallback)
     if radarBoard:
         settings.update(radar_board=boardPath,radar_team=radarBoard.team,radar_source=radarBoard.source)
     if index:
@@ -334,13 +340,15 @@ def _run(args, airframe, plan=None):
                 log = stack.enter_context((root/'radar.jsonl').open('x',buffering=1))
                 radar = RadarAid(radarBoard,airframe.front,log,simulation=True)
             cold = None
+            if fallback:
+                cold = recoveryScan(fallback,edges,airframe.sensors['range'],radarBoard,root,stack)
             if retriever is not None:
                 from navigation.rmuc2027_cold_flight import ScanningFlight
                 cold = ScanningFlight(retriever,root,stack.enter_context((root/'global.jsonl').open('x',buffering=1)))
             if plan:
                 sensor.enableProfile(root,stack,workers)
                 replay = DownReplay(root,stack,workers)
-                from rmuc2027_station.mission_plan import terrainFor
+                from mission.rmuc2027_plan import terrainFor
                 online = None
                 if (args.build/'ego_full/ready').is_file():
                     from navigation.rmuc2027_dynamic import OnlinePlanner
@@ -369,7 +377,7 @@ def _run(args, airframe, plan=None):
             recorded.writerow('epoch vio_stamp nimu t wx wy wz ax ay az'.split())
             stream = stack.enter_context((root/'track.csv').open('x',buffering=1))
             if args.gazebo_scene:
-                from simulation.rmuc2027_gz_hover import GazeboVehicle
+                from simulation.gazebo.rmuc2027_gz_hover import GazeboVehicle
                 vehicle = stack.enter_context(GazeboVehicle(root,args.instance,scene=args.gazebo_scene,boxes=boxes,movers=moving,crossing=crossing,localFrame=True,groups=getattr(args,'cpuGroups',None)))
             else:
                 env = {'PX4_PARAM_'+k:str(value) for k,value in airframe.params.items()}
@@ -377,11 +385,14 @@ def _run(args, airframe, plan=None):
                     vehicle = stack.enter_context(Vehicle(root,args.instance,1.))
             if gpu:
                 front = vehicle.frontStream
+            if plan is not None and getattr(mission, 'attack', False) and (root/'field.json').is_file():
+                mission.setArmorMotion(json.loads((root/'field.json').read_text()).get('motion'))
             source = front if gpu else FrontInput()
             runtime = NavigationRuntime(mission=mission,nav=nav,mapper=mapper,pool=pool,front=source,
                     airframe=airframe,vio=vio,depth=depth if plan else None,
                     retry=args.retry,guarded=args.guarded,checkAnchor=bool(plan and station),
                     slopeMap=bool(gpu),root=root,recorded=recorded,gap=gap,cold=cold,radar=radar)
+            flight = WaypointFlight(runtime) if plan else None
             vehicle.socket.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,2**20)
             vehicle.socket = PacketClock(vehicle.socket)
             profile = csv.writer(stack.enter_context((root/'loop.csv').open('x'))) if plan else None
@@ -390,6 +401,10 @@ def _run(args, airframe, plan=None):
             wall0 = time.monotonic()
             writer=csv.writer(stream)
             writer.writerow(names)
+            vibration = None
+            if getattr(args, 'vibration', False):
+                from simulation.sensors.rmuc2027_vibration import Vibration
+                vibration = Vibration(csv.writer(stack.enter_context((root/'vibration.csv').open('x'))))
             for t,truth,rot,speed in vehicle.states(340. if plan else 120.):
                 if vehicle.att is None or len(vehicle.imu)<4 or t<=prev:
                     continue
@@ -440,20 +455,26 @@ def _run(args, airframe, plan=None):
                     vehicle.errors.perturb(obs)
                 sensorEndNs = time.monotonic_ns()
                 data = Telemetry(t,vehicle.att,vehicle.imu,vehicle.armed,vehicle.offboard)
+                if vibration:
+                    data = vibration.apply(data, mission.stage, source)
                 outage = mission.outageAt(t)
                 if not gpu and runtime.pending is None and t>=runtime.nextImg and not outage[1]:
                     if moving:
                         front.setMovers(centers,vehicle.moverSizes)
                     source.push(t,front.render(smooth,rot))
                 stage, previous = mission.stage, runtime.frame
-                frame = runtime.advance(data,obs,outage=outage)
+                if flight:
+                    target = flight.cycle(data, obs, outage=outage, sampleDepth=lambda: depth.sample(t,truth,rot))
+                    control = flight.control
+                    frame = runtime.frame
+                else:
+                    frame = runtime.advance(data,obs,outage=outage)
+                    control = runtime.finish(data)
                 if frame != previous and frame%5==0:
                     if plan:
                         replay.record(frame,obs)
                     else:
                         save(root/f'flow_{frame:04d}.png',obs.get('flow_image'))
-                sample = depth.sample(t,truth,rot) if plan else None
-                control = runtime.finish(data,sample)
                 heading = runtime.heading
                 state,lost = runtime.state,runtime.lost
                 skipped,track_count = runtime.skipped,runtime.trackCount
@@ -469,7 +490,12 @@ def _run(args, airframe, plan=None):
                     if t-first>18:
                         mission.change(t,'abort','no_arm')
                 if mission.stage!='abort':
-                    FlightCore.send(vehicle,control,mission.yawFeed if crossing else None)
+                    if flight and args.gazebo_scene and target is not None:
+                        vehicle.sendTarget(target)
+                    elif flight and args.gazebo_scene and mission.stage=='boot' and not data.armed:
+                        vehicle.sendTarget(groundTarget(t,data.attitude))
+                    elif not flight or not args.gazebo_scene:
+                        FlightCore.send(vehicle,control,mission.yawFeed if crossing else None)
                 if profile:
                     profile.writerow((t,mission.stage,startNs,cpuNs,runtime.downNs,runtime.mapNs,runtime.frontNs,runtime.depthNs,
                                       time.monotonic_ns(),time.thread_time_ns(),imuEndNs,sceneEndNs,sensorEndNs,
@@ -532,7 +558,10 @@ def arguments(argv=None):
     parser.add_argument('--gazebo-scene',type=Path,help='175g 四板场景目录，未指定时使用 SIH')
     parser.add_argument('--deck',choices=('single','v1'),help='175g 默认四板 P01，single 复跑 ID7')
     parser.add_argument('--mission',type=Path,help='本机 Gazebo 175g P01 航点 JSON 绝对路径')
+    parser.add_argument('--vibration',action='store_true',help='航点出航后注入 60 Hz 加速度振动及前视丢帧')
     args=parser.parse_args(argv)
+    if args.vibration and not args.mission:
+        parser.error('--vibration requires --mission')
     if args.mission is not None and (not args.gazebo_scene or args.fault_mode!='vio'
                                      or args.flow!='lk'):
         parser.error('--mission requires --gazebo-scene --fault-mode vio --flow lk')

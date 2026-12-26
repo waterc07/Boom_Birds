@@ -1,0 +1,5 @@
+{
+  "assets": "bb_build/aircraft-175g-20261220-01",
+  "model": "aircraft_175g_collision",
+  "sih_clearance_m": 0.002
+}

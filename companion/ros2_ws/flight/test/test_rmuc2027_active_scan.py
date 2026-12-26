@@ -225,3 +225,22 @@ def test_no_view_prediction_from_empty_edges():
     from navigation.rmuc2027_cold_flight import rankViews
     edges=SimpleNamespace(visible=lambda pose: np.array([],dtype=int))
     assert rankViews(edges,np.zeros(3),0.)==[]
+
+
+@pytest.mark.parametrize('yaw,sign',[(-.8,-1.),(-2.6,1.)])
+def test_shock_near_boundary_turns_inward_before_blind_verification(tmp_path,yaw,sign):
+    runtime = fixture(tmp_path)
+    runtime.cold = ScanningFlight(Retriever(),tmp_path,StringIO())
+    m = runtime.mission
+    m.shockActive = True
+    runtime.nav.pos[:2] = [1.,6.8]
+    runtime.nav.yaw = yaw
+    clear(runtime)
+    assert runtime.cold.direction == sign
+    np.testing.assert_array_equal(runtime.nav.pos, np.zeros(3))
+    m.stage = 'settle'
+    runtime.cold.attempts = 1
+    local = np.array([0.,0.,0.,m.scanYaw+sign*np.pi/4,0.,0.])
+    assert runtime.cold.eligible(runtime,2.1,local,True)
+    local[3] -= sign*np.pi/2
+    assert not runtime.cold.eligible(runtime,2.1,local,True)

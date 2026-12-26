@@ -47,6 +47,7 @@ class Navigator:
         self.vel = np.zeros(3)
         self.yawOffset = 0.
         self.lastDown = None
+        self.verifiedPoseAt = -100.
         self.lastAlt = self.lastFlow = self.lastTag = self.lastVio = self.lastFix = -100.
         self.local = self.ref = self.prev = None
         self.tag = None
@@ -140,7 +141,7 @@ class Navigator:
             ambiguous = self.slopeCheck and (not np.isfinite(z) or abs(residual)>=.045)
             # 跨面时的斜距跳变不直接修正垂速。离开台阶后用连续同平面回波重获高度。
             if (self.slopeCheck and .02<=abs(residual)<.18 and t-self.lastAlt<.65
-                    and t-self.lastFlow<.12 and t-max(self.lastCoupled,self.lastFix,self.lastTag)<.28):
+                    and t-self.lastFlow<.12 and t-max(self.lastCoupled,self.lastFix,self.lastTag,self.verifiedPoseAt)<.28):
                 if not self.terrain.uniformFloor(self.pos,frame,floor):
                     ambiguous = True
                     self.flatStamp = -100.
@@ -188,6 +189,7 @@ class Navigator:
                 self.lastTag = t
 
     def reset(self):
+        self.verifiedPoseAt = -100.
         self.slopeStamp = self.flatStamp = -100.
         self.motionWindow.clear()
         self.locked = False

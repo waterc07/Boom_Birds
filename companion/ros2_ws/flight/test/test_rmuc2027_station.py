@@ -176,7 +176,7 @@ def custom(station, monkeypatch):
     def validate(value):
         if not value.get('points'):
             raise ValueError('请添加航点')
-        return {**value, 'name':value['name'].strip()}
+        return {**value, 'radar_board':True, 'name':value['name'].strip()}
 
     monkeypatch.setattr(server, 'normalize_mission', validate)
     monkeypatch.setattr(server.mission_plan, 'resolve_plan', lambda p: (validate(p), []))

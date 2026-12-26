@@ -19,8 +19,23 @@ def test_no_simulator_import():
     code = """
 import sys
 from onboard import rmuc2027_onboard
+from perception.rmuc2027_flat_vision import FlatVision
+from perception.rmuc2027_radar_board import Board
 from navigation.rmuc2027_flat_navigation import FlatNavigation
-forbidden = ('simulation.', 'scripts.rmuc2027_', 'gz.', 'rmuc2027_gz_', 'rmuc2027_sih', 'rmuc2027_sim_',
+from navigation.rmuc2027_navigation import FrontInput, processImage
+from mission.rmuc2027_route import readRoute
+import numpy as np
+
+processImage(FrontInput(), np.zeros((480, 640), np.uint8), None, None, None, None)
+flat = dict(name='portable', terrain='flat', team='blue', start=dict(x=0,y=0,yaw=0),
+            points=[dict(x=1,y=0,h=.8,speed=1,hold=0)], target=None, radar=dict(x=6.,y=2.5,z=1.3,yaw=180.))
+with rmuc2027_onboard.offlineNavigation(dict(schema='boom-birds.route.v1', terrain='flat',
+                                              mission=flat), hover=.28, ground=.03,
+    vision=FlatVision(flat,np.zeros(3),None,surveyedBoard=Board('blue',np.array([6.,2.5,1.3]),np.array([0.,-1.,0.]),np.array([-1.,0.,0.]),0.,'surveyed'))) as port:
+    assert isinstance(port.runtime, FlatNavigation)
+readRoute(dict(schema='boom-birds.route.v1', terrain='27uc',
+               mission=dict(team='blue', tmf_size=16)))
+forbidden = ('rmuc2027_station', 'mission_plan', 'flat_plan', 'evaluation', 'simulation.', 'scripts.rmuc2027_', 'gz.', 'rmuc2027_gz_', 'rmuc2027_sih', 'rmuc2027_sim_',
              'rmuc2027_braking', 'rmuc2027_realtime', 'raymap', 'pymavlink')
 unexpected = [name for name in sys.modules if name.startswith(forbidden)]
 assert not unexpected, unexpected
@@ -114,7 +129,13 @@ def rig(tmp_path):
     plan = dict(name='measured', points=points, fault=0, tmf_size=16)
     u, v = np.meshgrid(np.linspace(.45, -.45, 16), np.linspace(.3, -.3, 16))
     rays = np.stack([np.ones_like(u), u, v], axis=-1)
-    return dict(plan=plan, anchor=anchor, station=3, airframe=aircraft, intrinsic=K,
+    import json
+    config=json.loads((TOOLS/'assets/rmuc2027_radar_sim.json').read_text())
+    config['blue']['source']='surveyed'
+    survey=tmp_path/'test-survey.json'
+    survey.write_text(json.dumps(config))
+    plan.update(team='blue',radar_board=True)
+    return dict(plan=plan, radarSurvey=survey, anchor=anchor, station=3, airframe=aircraft, intrinsic=K,
                 bodyToCamera=BODY_TO_CV, staticMesh=planner.field, segments=segments,
                 planner=planner, vio=Vio(), rays=rays, tofOffset=[.056, 0., .018])
 
@@ -236,6 +257,8 @@ def test_reject_runtime_injection(inject, gap):
 def test_radar_survey_required(rig,tmp_path):
     import json
     cfg = TOOLS/'assets/rmuc2027_radar_sim.json'
+    rig.pop('radarSurvey')
+    rig['plan'].pop('team')
     rig['plan']['radar_board']=True
     with pytest.raises(ValueError,match='explicit team'):
         with onboard.onboardNavigation(**rig,radarSurvey=cfg):
@@ -277,11 +300,15 @@ def test_exported_flat_cycle(monkeypatch):
     from control.rmuc2027_flight_core import FlightCore,px4Target
     from navigation.rmuc2027_flat_navigation import FlatNavigation
     plan=dict(name='flat',terrain='flat',team='blue',start=dict(x=1,y=0,yaw=90),
-              points=[dict(x=1,y=1,h=.8,speed=1.,hold=0)],target=None,radar=None)
+              points=[dict(x=1,y=1,h=.8,speed=1.,hold=0)],target=None,radar=dict(x=6.,y=2.5,z=1.3,yaw=180.))
     package=server.offline_route(dict(terrain='flat',mission=plan))
     args=dict(hover=.28,ground=.03)
     sim=FlatNavigation(plan,**args)
-    with onboard.offlineNavigation(package,**args) as port:
+    from perception.rmuc2027_flat_vision import FlatVision
+    from perception.rmuc2027_radar_board import Board
+    board=Board('blue',np.array([6.,2.5,1.3]),np.array([0.,-1.,0.]),np.array([-1.,0.,0.]),0.,'surveyed')
+    vision=FlatVision(plan,np.zeros(3),None,surveyedBoard=board)
+    with onboard.offlineNavigation(package,vision=vision,**args) as port:
         assert type(port.runtime.core) is FlightCore
         frame=Rotation.from_euler('z',np.pi/2).as_matrix()
         for i in range(12):

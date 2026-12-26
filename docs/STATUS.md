@@ -2,7 +2,11 @@
 
 [当前路线](#当前路线与验收缺口) · [仿真顺序](#rmuc2027-仿真执行顺序) · [部署与验收](#实现默认入口部署与验收) · [配置与标定](#当前配置与标定) · [下一步](#下一步) · [验证记录](#验证记录)
 
-更新：2026-12-22。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+更新：2026-12-26。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
+
+12-26 空地和 27UC 航点共用飞行周期，均要求己方双板。机载入口默认记录候选指令。隔离 ROS 收发通过，Gazebo 空地通过，27UC 接地越界 9.8 mm。未切换基础任务，未部署。见[航点姿态出口](history/STATUS_2026-12.md#2026-12-26-航点姿态出口)。
+
+12-22 27UC 网页固定观测任务新增可选“抵近后撞击装甲板（≥3 m/s）”。基地中央板 3.10 m/s、前哨旋转板 3.14 m/s 各 1 架按真值板心 0.15 m 命中口径通过；攻击阶段允许地图配准和己方雷达双板视觉校正。仅 175 g 仿真，未部署。见[12-22 记录](history/STATUS_2026-12.md#2026-12-22-装甲板攻击)。
 
 12-19 WSL 主安装与独立 runtime 均通过双目 VIO 合成回放，脱机回归 14 组全通过。见[12-19 记录](history/STATUS_2026-12.md#2026-12-19-工作区与双目-vio)。
 
@@ -78,10 +82,14 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 | 任务 1 PX4 本地估计首飞 | [D-090](DECISIONS.md#d-090任务-1-支持-px4-本地估计起降) 的垂直速度起步与下视 Tag／特征降落。`land` 支持遥控悬停预发送和 [D-091](DECISIONS.md#d-091任务-1-land-接管前重建参考) 的接管前参考重建 | 仓库 launch 默认关闭 `px4_local_feedback` 与 `airborne_landing`。经授权的任务 1 配置可使用本地估计，`land` 由脚本显式选择并禁止发送解锁 | 11-06 `test1_takeoff_land.sh` 选用 `candidates/task1-land-reset-20261106-01`，叠加 `fast-start-20261105-01`。飞控末次参数回读 `EKF2_EV_CTRL=0`，时效系数 2.2。正式 `current`／`hardware/current-vio` 保留原入口。状态发布和开会话顺序修复待部署 | PARTIAL。Pi 配置检查与 launch 静态构造通过。11-19 本机 [SIH 复测](history/STATUS_2026-11.md#2026-11-19-任务-1-空中降落交接-sih)通过。已有短时离地，`fly` 完整 0.8 m 起降与 `land` Offboard 交接均未验收。`hardware_verified=false`，现场许可仅任务 1。见[本地估计候选](history/STATUS_2026-11.md#2026-11-06-任务-1-px4-本地估计候选)与[接管前重置](history/STATUS_2026-11.md#2026-11-06-任务-1-land-接管前参考重置) |
 | [原地悬停](../companion/ros2_ws/src/boom_birds_sim/README.md#原地悬停) | 复用任务 1，原地保持 1 s 后降落 | 仅 Gazebo 显式选择 `hover`，默认仍为任务 1 | 不涉及 | 12-14 两包构建及场景生成通过，SDF 校验通过（10 条 `gz_frame_id` 警告），241 项分组回归通过，完整 SITL 未运行 |
 | 前视装甲板撞击（历史） | 12-14 已移除，见 [D-096](DECISIONS.md#d-096停用-task-4保留仿真原地悬停) | 无。12-01 版实机入口仅 dry-run，模板未通过准入 | 未部署 | [12-01 离线回归](history/STATUS_2026-12.md#2026-12-01-task-4-改为装甲板撞击)，该版 SITL 和实机均 NOT RUN。旧版定距悬停见 [11-30 SITL](history/STATUS_2026-11.md#2026-11-30-task-4-gazebo-sitl-复跑) |
+| [装甲板攻击](../companion/ros2_ws/flight/rmuc2027_station/README.md#装甲板攻击) | 观测后撞击对方装甲板，撞击速度 ≥3 m/s | 27UC 网页固定观测模板的可选 `attack` 模式，默认关闭 | 未部署 | 12-22 175 g 仿真：基地中央板 3.10 m/s、前哨旋转板 3.14 m/s 各 1 架通过（真值板心 0.15 m、进入前速度）。[记录](history/STATUS_2026-12.md#2026-12-22-装甲板攻击) |
+| [航点冲击和振动恢复](../companion/ros2_ws/flight/rmuc2027_station/README.md#冲击和振动恢复) | IMU、光流和 VIO 增量触发隔离，地图复核后恢复 VIO | 27UC 航点，网页脚本有索引时支持全场回退 | 未部署 | [12-23 Gazebo](history/STATUS_2026-12.md#2026-12-23-围网碰撞和振动恢复) 两类工况均有恢复飞行及回库样本，也有重定位超时和返航失败。逐版结果见记录，未验收 |
 | [光流和 IMU 误差](../companion/ros2_ws/flight/rmuc2027_station/README.md#175-g-仿真传感器误差) | Gazebo IMU 偏置和慢漂，下视角流比例、偏置和白噪声 | 175 g Gazebo 默认 nominal | 仿真假设，未实机标定 | 12-22 `bb_data/sensor-20261222-01/results`。同一空地航线原版、默认、三倍新增误差各 1 架，水平定位 RMSE 1.19、5.11、10.25 cm，回库偏差 0.6、5.1、15.6 cm，均自动上锁。27UC 加噪未飞。 |
 | 航点直返 | 遇障重试耗尽、提前回库和任务结束时检查直返净空 | 空地和 27UC 网页任务 | 仅仿真 | 12-22 `bb_data/rtl-20261222-01/results`。175 g 空地 SITL，畅通 24.99 s / 0.6 cm，板架挡路 39.00 s / 0.9 cm，均降落上锁。27UC 三处注入绕行失败仅验证状态机和 CAD 净空，未跑整航次。 |
-| [空地测试](../companion/ros2_ws/flight/rmuc2027_station/README.md#空地测试)及雷达板 | 任意起降点、静态训练板、七点识别、预演和 PX4 SITL | 空地独立入口，UC 双板默认关 | 仅本机仿真，机载适配器需实测板位，未部署 | [闭环与限制](history/STATUS_2026-12.md#2026-12-21-雷达板与空地)，未实飞 |
+| [共面双板](../companion/ros2_ws/flight/rmuc2027_station/README.md#己方雷达双板) | 前视七点按曝光姿态解 XYZ，高度复核，仅融合 XY | 空地和 27UC 航点必配，训练目标可选 | 未部署，需实测板位 | [空地通过，27UC 两架回库失败，72 帧未通过高度复核](history/STATUS_2026-12.md#2026-12-26-共面双板) |
+| [机载航点计算](../companion/ros2_ws/flight/README.md#机载航点计算) | 共用航点周期和预发送，ROS 订阅、回放、MAVROS 姿态输出 | waypoint_flight 默认记录候选，发送须显式启用，基础任务 launch 不变 | 未部署 | [隔离收发和空地通过，27UC 接地越界](history/STATUS_2026-12.md#2026-12-26-航点姿态出口)，Pi 和实机未验证 |
 | [27UC 盲检索及绕行重试](../companion/ros2_ws/flight/rmuc2027_station/README.md#全场盲检索) | 光流和测距稳机，转向搜索固定边缘和标线。两个视角的盲解一致后选地图复核方向。A* 和 EGO 同一受阻事件最多三次 | 航点绕行默认重试。清先验需单独设 `BB_GLOBAL_INDEX` 并指定 VIO 注入 | 12-21 仅 Gazebo 航点试验，未部署 | [主动搜索 369/400，175 g 限时 8/8](history/STATUS_2026-12.md#2026-12-21-无先验转向搜索) · [原盲测与规划失败注入](history/STATUS_2026-12.md#2026-12-21-全场盲检索与绕行重试)，实飞未验收 |
+| [flight 模块与工具目录](../companion/ros2_ws/flight/README.md#代码入口) | 任务校验、地图、规划、仿真、评分按职责拆分，机载入口不导入飞行台 | 保留旧启动路径，ROS 2 launch 不变。运行配置见 [flight](../companion/ros2_ws/flight/README.md#运行配置) | 本次未部署 | [12-26 脱机回归](history/STATUS_2026-12.md#2026-12-26-flight-模块与工具目录)通过，历史航次重评一致。未重跑闭环 |
 | [flight 目录迁移](../companion/ros2_ws/flight/README.md) | 12-22 修复依赖清单、网页启动、评分和 VIO 测试路径 | 新旧入口及两场地离线任务包通过，1399 项回归通过 | 未部署、未连接设备 | `bb_data/reorg-20261222-01/{uc-results,flat-results,api-results,tests3}`。175 g、nominal、种子 27，无故障注入。空地 3/3 自动上锁（22.00、25.02、37.00 s）。27UC 双点变高 2/3 通过（25.20、30.06 s），1 次缺失 Tag。转向 0/3，1 次遥测停滞，2 次完成双视角匹配后重定位超时。首架落地后修复评分导入，使用原记录重评。 |
 | [统一飞行核心和上位机](../companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口) | 两场地共用位置、速度和姿态控制，机载离线接收同版任务包 | 12-22 网页及离线入口，正式 ROS 2 launch 未变 | 未部署、未连接设备 | `bb_data/unified-20261222-01/{uc-results,flat-results,api-results}`。175 g、nominal 27。空地新版 3/3 上锁，板架航线 35.99 s，水平 RMSE 由 3.87 增至 4.19 cm。27UC 旧版 1/3 上锁、0/3 严格通过，新版 2/3 上锁、1/3 严格通过。另两架分别越板、重定位超时。原始 27UC 入口在 `bb_data/unified-uc-20261222-01/`。 |
 | [27UC 共用导航](../companion/ros2_ws/flight/rmuc2027_station/README.md#共用导航入口) | 单目、光流、测距、TMF 和 PX4 姿态导引 | 网页航点已切换，机载端显式调用，正式 launch 未变 | 12-21 未部署、未连接设备 | [脱机与 175 g 闭环](history/STATUS_2026-12.md#2026-12-21-共用导航)，未实飞 |
@@ -175,6 +183,8 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 
 | 内容 | 记录 |
 | --- | --- |
+| 空地与 27UC 航点、MAVROS 输出、双板定位 | [12-26 收发与返库](history/STATUS_2026-12.md#2026-12-26-航点姿态出口) · [共面双板](history/STATUS_2026-12.md#2026-12-26-共面双板) |
+| flight 目录迁移与兼容入口 | [12-26 模块与工具](history/STATUS_2026-12.md#2026-12-26-flight-模块与工具目录) |
 | 27UC 朝外视角、转头复核及随机航段断流 | [多航线 175 g 记录](history/STATUS_2026-12.md#2026-12-21-无先验转向搜索) |
 | 27UC 盲检索、清空位置与绕行重试 | [12-21 记录](history/STATUS_2026-12.md#2026-12-21-全场盲检索与绕行重试) |
 | 27UC Gazebo 四板东线 | [12-20 记录](history/STATUS_2026-12.md#2026-12-20-27uc-gazebo-四板东线) |

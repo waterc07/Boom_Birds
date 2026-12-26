@@ -1,13 +1,13 @@
 # 27UC 本机 EGO 规划进程
 
-[飞行台](../README.md)调用 [Planner](./__init__.py)，通过本机 socketpair 传输航段和占据点。[桥接程序](./bridge.cpp)直接链接当前 fork 的 [EGOPlannerManager](../../../src/ego-planner-swarm/src/planner/plan_manage/src/planner_manager.cpp)。进程用 Jazzy 的 rclcpp 初始化管理器，关闭 DDS 发现，不运行 ROS executor。控制器负责任务状态、异步调度、轨迹切换、避碰兜底和 PX4 接口。这里不启动 ego_replan_fsm 和 traj_server。
+[飞行台](../../rmuc2027_station/README.md)调用 [Planner](./__init__.py)，通过本机 socketpair 传输航段和占据点。[桥接程序](./bridge.cpp)直接链接当前 fork 的 [EGOPlannerManager](../../../src/ego-planner-swarm/src/planner/plan_manage/src/planner_manager.cpp)。进程用 Jazzy 的 rclcpp 初始化管理器，关闭 DDS 发现，不运行 ROS executor。控制器负责任务状态、异步调度、轨迹切换、避碰兜底和 PX4 接口。这里不启动 ego_replan_fsm 和 traj_server。
 
 ## 构建与核验
 
 WSL 主工程根目录执行。需要 clang++ 以及已构建的 `bb_build/runtime`，包括 Jazzy 的 EGO 安装树、CMake 编译参数和 `planner_manager.cpp.o`。子模块修改后先重建该运行时。下面使用独立目录，`build.sh` 遇到已有的 `ego_bridge` 会退出。
 
 ```bash
-here="$PWD/companion/ros2_ws/flight/rmuc2027_station/ego_full"
+here="$PWD/companion/ros2_ws/flight/planning/ego_full"
 out=$(mktemp -d "$HOME/workspace/Boom_Birds-local/bb_build/ego-test-XXXXXXXX")
 bash "$here/build.sh" "$out"
 sha256sum --quiet -c "$out/runtime.sha256"

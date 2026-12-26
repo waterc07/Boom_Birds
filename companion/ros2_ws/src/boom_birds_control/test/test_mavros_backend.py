@@ -284,3 +284,38 @@ def test_future_velocity_status_retains_rejection_rules(kind):
     b._drainPendingObservations()
     assert b._velocityEstimate is None and not b._pendingObservations
     assert b._observationTimer.is_canceled()
+
+
+def test_waypoint_only_verifies_scaling():
+    clock = ManualClock(20.)
+    b = MavrosPx4Backend(NS(),clock=clock,control_mode="companion_attitude",verify_only=True)
+    future = NS(result=lambda:NS(values=[NS(double_value=.5)]),add_done_callback=lambda cb:cb(future))
+    b._scalingParameters = NS(services_are_ready=lambda:True,get_parameters=lambda keys:future,
+                              set_parameters=lambda *a:pytest.fail("unexpected parameter write"))
+    b._checkAttitudeScaling()
+    assert not b._attitudeScalingReady
+
+
+def test_waypoint_attitude_mask_and_endpoint_expiry():
+    from boom_birds_control.attitude_control import AttitudeSetpoint
+    clock = ManualClock(20.)
+    sent = []
+    node = NS(count_publishers=lambda name:int(name.endswith('/attitude')),
+              get_clock=lambda:NS(now=lambda:NS(to_msg=lambda:0)))
+    b = MavrosPx4Backend(node,clock=clock,control_mode="companion_attitude",verify_only=True,dry_run=False)
+    b._txPathReady = lambda:(True,'')
+    b._attitudeScalingReady = True
+    b._endpointAt = b._scalingAt = clock()
+    b._foreignPosition = False
+    b._attitudePub = NS(get_subscription_count=lambda:1,publish=sent.append)
+    b._attitudeType = lambda:NS(header=NS(),orientation=NS(),body_rate=NS())
+    cmd = AttitudeSetpoint((0.,0.,0.,1.),.35,(0.,0.,0.))
+    assert b.sendAttitudeSetpoint(cmd) and sent[-1].type_mask == 7
+    assert b.sendAttitudeSetpoint(cmd,yawRateFlu=.25)
+    assert sent[-1].type_mask == 3 and sent[-1].body_rate.z == .25
+    assert not b.sendAttitudeSetpoint(cmd,yawRateFlu=math.nan)
+    node.count_publishers = lambda name:1
+    assert not b.sendAttitudeSetpoint(cmd)
+    node.count_publishers = lambda name:int(name.endswith('/attitude'))
+    clock.advance(3.1)
+    assert not b.sendAttitudeSetpoint(cmd) and len(sent) == 2

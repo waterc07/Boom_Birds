@@ -22,7 +22,7 @@ def test_uc_package(monkeypatch):
 
 def test_flat_package_does_not_generate_world(monkeypatch):
     monkeypatch.setattr(server.flat_plan,'generate',lambda *args:pytest.fail('unexpected world'))
-    plan=dict(terrain='flat',name='test',team='blue',start=dict(x=0,y=0,yaw=45),target=None,radar=None,
+    plan=dict(terrain='flat',name='test',team='blue',start=dict(x=0,y=0,yaw=45),target=None,radar=dict(x=6.,y=2.5,z=1.3,yaw=180.),
               points=[dict(x=1,y=1,h=.9,speed=.9,hold=0)])
     assert server.offline_route(dict(terrain='flat',mission=plan))['mission']==plan
     for obj in [dict(terrain='27uc',mission=plan),dict(terrain='flat',mission=plan,id='WP'),
@@ -43,7 +43,7 @@ def test_import_editor_roundtrip(monkeypatch):
     monkeypatch.setattr(server.mission_plan,'terrain_warnings',lambda p:[])
     cases=[
         ('flat',dict(name='test',terrain='flat',team='red',start=dict(x=0,y=0,yaw=90),
-                     target=dict(kind='base',x=4,y=0,z=1,yaw=180),radar=None,points=[])),
+                     target=dict(kind='base',x=4,y=0,z=1,yaw=180),radar=dict(x=6.,y=2.5,z=1.3,yaw=180.),points=[])),
         ('27uc',dict(name='test',points=[dict(x=2.,y=4.,h=.7,speed=2.,hold=0,yaw=-30.)],
                      team='blue',tmf_size=16,fault=1,gap=2.2)),
         ('27uc',dict(team='red',observe='outpost',radar_board=True)),

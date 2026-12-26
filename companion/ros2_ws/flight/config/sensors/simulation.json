@@ -1,0 +1,21 @@
+{
+  "profile": "nominal",
+  "seed": 27,
+  "factors": {
+    "baseline": 0.0,
+    "nominal": 1.0,
+    "stress": 3.0
+  },
+  "scale_sigma": 0.008,
+  "flow_bias_rad_s": 0.0015,
+  "flow_sigma_rad_s": 0.008,
+  "imu_bias": [
+    0.0015,
+    0.025
+  ],
+  "imu_drift": [
+    0.0004,
+    0.006
+  ],
+  "correlation_s": 60.0
+}

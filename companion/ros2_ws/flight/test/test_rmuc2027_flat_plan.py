@@ -44,6 +44,9 @@ def test_obstruction(mission):
     with pytest.raises(ValueError,match='板架'):
         preview(mission)
     mission.update(target=None,radar=None)
+    with pytest.raises(ValueError,match='双板'):
+        preview(mission)
+    mission['radar']=dict(x=-1.6,y=5,z=1.45,yaw=-90)
     assert preview(mission)['observed_s']==0
     mission['points']=[]
     with pytest.raises(ValueError):

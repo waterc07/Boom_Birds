@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from rmuc2027_station.ego_full import DEFAULT_BUILD, Planner
+from planning.ego_full import DEFAULT_BUILD, Planner
 
 START = np.array([.898, 1.025, 2.422])
 GOAL = np.array([-1.4, 4., 2.422])

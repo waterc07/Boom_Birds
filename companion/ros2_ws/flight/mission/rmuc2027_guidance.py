@@ -1,128 +1,14 @@
-"""按时间戳融合位置、地图匹配与姿态导引。"""
-from collections import deque
+"""制动与姿态任务。导航辅助函数保留旧导入名。"""
 import numpy as np
 from scipy.spatial.transform import Rotation
-from perception import rmuc2027_downward as downward
+
 from control.rmuc2027_flight_core import BRIDGING, FlightCore
-from navigation.rmuc2027_recovery import Mission, Navigator, limit
-from navigation.rmuc2027_relock import relock
-from navigation.rmuc2027_track import validFix, relockEvidence, wrap, radiansPose, competingYaw
-
-
-def slope(history, t):
-    # 只取过去的定高观测。地形边缘或测距跳变时推迟初始化。
-    points = np.array([(a-t, b) for a, b in history if 0 <= t-a <= .45])
-    if len(points)<8 or points[-1,0]-points[0,0]<.30 or points[-1,0]<-.06:
-        return None
-    x,y = points.T
-    x = x-x.mean()
-    v = x @ (y-y.mean()) / (x @ x)
-    if np.sqrt(np.mean((y-y.mean()-v*x)**2)) >= .02:
-        return None
-    return float(v)
-
-
-class TimedNavigator(Navigator):
-    def __init__(self, terrain, edges, *, anchor=None):
-        super().__init__(terrain, edges, anchor=anchor)
-        self.shift = np.zeros(4)
-        self.altitudes = deque(maxlen=48)
-        self.epoch = 0
-        self.diff = None
-
-    def applyDelta(self, delta):
-        super().applyDelta(delta)
-        self.shift += delta
-
-    def snapshot(self, t, attitude):
-        return t, self.pose(attitude), self.vel.copy(), self.shift.copy(), self.lastTag
-
-    def accept(self, t, capture, state):
-        # 用采集时刻的状态检验增量。对齐期间的地图修正只加一次。
-        stamp, pose, vel, shift, tag = capture
-        if t-stamp>.16 or state['epoch']!=self.epoch or stamp!=state['t']:
-            return False
-        change = self.shift-shift
-        p, v, yaw, lastTag = self.pos, self.vel, self.yaw, self.lastTag
-        origin = pose[:3]+change[:3]
-        self.pos, self.vel = origin.copy(), vel.copy()
-        self.yaw, self.lastTag = wrap(pose[3]+change[3]), tag
-        if state['fresh'] and self.prev is not None and stamp>self.prev[0]:
-            inc = radiansPose(state)[:3]-self.prev[1][:3]
-            rot = Rotation.from_euler('z',self.ref[3]-self.local[3])
-            self.diff = float(np.linalg.norm(rot.apply(inc)/(stamp-self.prev[0])-vel))
-        self.processVio(stamp,state)
-        self.pos, self.vel = p+(self.pos-origin), v+(self.vel-vel)
-        self.yaw, self.lastTag = yaw, lastTag
-        return True
-
-
-def search(edges, gray, prior):
-    if hasattr(edges, 'forImage'):
-        edges = edges.forImage(gray)
-    result = relock(edges,gray,prior)
-    if result['ok'] and competingYaw(edges,gray,result['pose']):
-        result.update(ok=False, reason='ambiguous')
-    return result
-
-
-def retryVelocity(t, nav, mission):
-    # 每次注入最多两次补救。已看到 Tag、缺少独立约束或仍有可信更新时不重启。
-    # 横穿任务末点减速时还有平移视差，等转头再启动会错过这段基线。
-    early = (mission.stage=='out' and getattr(mission,'overlap',False)
-             and mission.index==len(mission.points)-1 and mission.restored is not None
-             and mission.rtlAt is None and not mission.turning and nav.locked
-             and mission.egoRef is None and mission.bypass is None and not mission.tofBrake
-             and np.linalg.norm(mission.goal-nav.pos[:2])<.50
-             and .20<=np.linalg.norm(nav.vel[:2])<=1.)
-    if ((not early and mission.stage not in ('probe','home','back_entry')) or mission.resetAt is None
-            or not mission.crossChecked or nav.epoch>=3 or t-nav.lastTag<.50
-            or t-mission.resetAt<1.65 or t-nav.lastCoupled<.65
-            or t-nav.lastFlow>.08 or t-nav.lastAlt>.08 or t-nav.lastFix>.21):
-        return None
-    if mission.stage=='probe' and (t-mission.since>8.5 or mission.confirm<3):
-        return None
-    vz = slope(nav.altitudes,t)
-    if vz is None or abs(vz)>.20 or np.linalg.norm(nav.vel)>1.4:
-        return None
-    velocity = nav.vel.copy()
-    velocity[2] = vz
-    return velocity
-
-
-def retrySeed(t, nav, mission, attitude, velocity):
-    locked = nav.locked
-    nav.reset()
-    nav.locked = locked
-    nav.epoch += 1
-    mission.resetAt = t
-    mission.status.append([t,'retry_epoch',str(nav.epoch)])
-    if mission.stage=='probe':
-        # 首次启动的基线已用尽，沿原探测段反向移动，不向地图写入 VIO 位姿。
-        mission.goal = mission.probe.copy()
-        mission.confirm = 0
-    return Rotation.from_euler('z',nav.yawOffset).as_matrix() @ attitude, velocity
-
-
-def rangeGeometry(airframe, obs, attitude):
-    """用估计姿态将斜距换算到光流镜头、质心和机脚，各自以水平地面为参考。"""
-    distance = obs['distance']
-    up = attitude[2]
-    if airframe.name == '340g' or not np.isfinite(distance):
-        return distance * up[2], distance
-    lever = airframe.sensors['range']
-    height = distance*up[2] - up@lever
-    if obs['velocity_flu'] is not None:
-        flow_depth = (height + up@airframe.sensors['flow']) / up[2] if up[2]>.65 else np.nan
-        if .08 < flow_depth < 8.:
-            obs['velocity_flu'] = downward.measureVelocity(obs['flow'], obs['gyro'], flow_depth, airframe.sensors['flow'])
-        else:
-            obs['velocity_flu'], obs['quality'] = None, 0
-    # Mission 的 55 mm 接地判据是旧测距镜头到停机板的距离，按相同的 SIH 触地平面净空换算。
-    return height, height + airframe.foot_z - airframe.clearance + 0.0023983
-
-
-
+from navigation.rmuc2027_recovery import Mission, limit
+from navigation.rmuc2027_track import wrap
+from navigation.rmuc2027_fusion import (
+    TimedNavigator, MovingMap, rangeGeometry, retrySeed, retryVelocity,
+    search, seedAfterLoss, slope,
+)
 
 
 class BrakingMission(Mission):
@@ -143,6 +29,8 @@ class BrakingMission(Mission):
         self.dockTrim = False
 
     def outageAt(self, t):
+        if self.stage == 'stabilize':
+            return True, False
         lost = getattr(self,'injected',True) and self.fault is not None and t<self.fault+self.outage
         return lost, lost and self.mode=='camera'
 
@@ -161,6 +49,12 @@ class BrakingMission(Mission):
             travel = min(travel,angle+rate*max(0.,t-start))
         return self.scanYaw + self.scanSign*min(abs(self.sweep), travel)
 
+    def viewDwell(self):
+        # 冲击后相机随机体回摆，留出曝光、配准和连续三帧确认所需时间。
+        if getattr(self, 'shockActive', False):
+            return 1.35 if self.confirm else .95
+        return .68 if self.confirm else .51
+
     def refineHeading(self,t,nav):
         # 盲解通过后若当前方向一直缺少两类边缘，换角度复核，保持同一局部悬停点。
         dt = np.clip(t-self.refineAt,0.,.06)
@@ -170,7 +64,7 @@ class BrakingMission(Mission):
             return
         if abs(wrap(nav.yaw-self.scanYaw-self.sweep))>.09:
             self.viewSince = t
-        elif self.confirm<3 and t-self.viewSince>(.68 if self.confirm else .51):
+        elif self.confirm<3 and t-self.viewSince>self.viewDwell():
             if self.viewJob is not None:
                 if not self.viewJob.done():
                     return
@@ -216,7 +110,7 @@ class BrakingMission(Mission):
             return
         if t-nav.lastFlow>.42 or t-nav.lastAlt>.65:
             self.change(t,'abort','flow_or_range_lost')
-        elif t-self.fault>13.:
+        elif t-self.fault>(30. if getattr(self,'shockActive',False) else 13.):
             self.change(t,'abort','relock_timeout')
         elif self.stage=='settle':
             if self.crossChecked and getattr(self,'activeHeading',None) is not None:
@@ -225,6 +119,8 @@ class BrakingMission(Mission):
                 self.quietSince = None
             elif self.quietSince is None:
                 self.quietSince = t
+            if getattr(self,'shockActive',False) and self.resetAt is None:
+                return
             if (self.quietSince is not None and t-self.quietSince>=.22 and self.online
                     and (not getattr(self,'coldStart',False) or
                          (self.mapReadyAt is not None and self.crossChecked and self.confirm>=3
@@ -343,264 +239,3 @@ class AttitudeMission(BrakingMission):
         target,cap,heading = self.reference(t)
         return self.controller.track(t,nav,None,np.r_[target,self.targetZ],heading,None,stage,
                                      self.dockZ,mission=self,cap=cap,up=up)
-
-
-def seedAfterLoss(t, mission, nav, attitude):
-    if (mission.stage not in ('settle','probe') or t-nav.lastFlow>.08
-            or t-nav.lastAlt>.08 or np.linalg.norm(nav.vel)>.22):
-        return None
-    vz = slope(nav.altitudes,t)
-    if vz is None or abs(vz)>.16:
-        return None
-    mission.resetAt = t
-    mission.status.append([t,'new_epoch',''])
-    nav.epoch += 1
-    velocity = nav.vel.copy()
-    velocity[2] = vz
-    return Rotation.from_euler('z',nav.yawOffset).as_matrix() @ attitude, velocity
-
-
-class MovingMap:
-    def __init__(self, pool, edges, events):
-        self.pool, self.edges, self.events = pool,edges,events
-        self.job = None
-        self.firstYaw = None
-        self.matched = False
-        self.begin = -10.
-        self.narrowNext = False
-
-
-    movingCandidate = False
-    firstCorrection = None
-    consistentViews = False
-
-    deckPrior = None
-    deckStamp = -100.
-
-    def legFix(self, gray, prior, wide):
-        from navigation.rmuc2027_deck_anchor import estimateDeck
-        fix = self.edges.register(gray,prior,wide,rangeAided=True)
-        return fix,estimateDeck(gray,prior)
-
-    @staticmethod
-    def edgeDelta(fix, sinceExposure, flowAided):
-        mixed = min(fix.markings,fix.structure)>=45 and fix.residual<.80
-        delta = fix.update-sinceExposure
-        delta[3] = wrap(delta[3])
-        delta *= .46 if mixed else .21
-        delta[:2] = limit(delta[:2],.025 if mixed else .014)
-        if flowAided:
-            # 转弯时相邻帧可能反复配到同一条错误边缘。仅衰减平移，保留航向校正。
-            weight = np.clip((fix.residual-.60)/.12,0.,1.)
-            delta[:2] *= 1.-.92*weight
-        return delta
-
-    def deckDelta(self, stamp, match, shift, current):
-        # 在同一个里程计坐标系比较连续两帧，不重复加上已提交的位移。
-        if match is None or not np.isfinite(match[0]).all() or not .67<=match[1]<=1.:
-            self.deckPrior = None
-            return None
-        candidate = shift[:2]+match[0]
-        previous = self.deckPrior
-        self.deckPrior = stamp,candidate
-        if previous is None or not 0<stamp-previous[0]<=.34:
-            return None
-        if np.linalg.norm(candidate-previous[1])>.075:
-            return None
-        residual = (.72*candidate+.28*previous[1])-current[:2]
-        if np.linalg.norm(residual)>.39:
-            return None
-        self.deckStamp = stamp
-        if np.linalg.norm(residual)<.04:
-            return None
-        return np.r_[limit(.68*residual,.072),0.,0.]
-
-    def confirmationDelta(self, update, sinceExposure):
-        # 局部配准的先验来自曝光时刻。扣掉等待图像和计算期间已生效的地图修正。
-        residual = update-sinceExposure
-        residual[3] = wrap(residual[3])
-        # 两次全局搜索一致时，同一视角连续五帧合用一次局部修正的权重。
-        return residual*(.12 if self.consistentViews else .60)
-
-    def scanDirection(self, mission, prior, *, colors=None):
-        # 仅用制动目标与地图估算水平视场内两类边缘的数量。遮挡和实际匹配仍由检索验证。
-        from perception.rmuc2027_edge_fit import project
-        pose = np.array([*mission.hold, prior[2], mission.scanYaw, 0., 0.])
-        support = []
-        for sign in (1., -1.):
-            pose[3] = mission.scanYaw + sign*abs(mission.sweep)
-            uv, _, _, z, length = project(self.edges.world, self.edges.direction, pose)
-            inside = ((z > .45) & (z < 14.9) & (length > 12) &
-                      ((uv > 3) & (uv < [636, 476])).all(axis=1))
-            marks = np.count_nonzero(self.edges.kind[self.edges.ids[inside]])
-            total = min(marks, int(inside.sum())-marks)
-            if colors is not None:
-                # 盲解需用红蓝标线排除中心对称解。没有足够彩色标线的视角降权。
-                colored = np.count_nonzero(inside & ((colors==1) | (colors==2)))
-                total = min(total, 12*colored)
-            support.append(total)
-        if getattr(mission,'customBoxes',False) and max(support)<400:
-            # 靠近边界时 45° 的第二视角可能仍只有墙。向场内扫，留足独立标线。
-            mission.extraSweep = 2.45
-        return -1. if support[1] > support[0] else 1.
-
-    def send(self, t, capture, gray, mission, nav):
-        stamp,prior,_,shift,_ = capture
-        if self.job or not 0<=t-stamp<=.16:
-            return
-        check = mission.stage in BRIDGING
-        active = mission.stage in ('takeoff','entry','out','back_entry','home')
-        if active and mission.fault is not None and mission.restored is None:
-            return
-        if not check and not active:
-            return
-        second = (check and self.matched
-                  and not mission.crossChecked and abs(wrap(prior[3]-self.firstYaw))>=.44)
-        if (second and getattr(mission,'customBoxes',False) and mission.extraSweep>1.8
-                and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))>.32):
-            return
-        if check and mission.scanRetry is not None and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))>.10:
-            return
-        full = check and (not self.matched or second)
-        if check and (stamp<mission.scanAt or t-nav.lastAlt>.12 or t-nav.lastFlow>.12):
-            return
-        wide = check or (mission.stage=='home' and t-nav.lastFix>.70
-                         and t-nav.lastTag>.25 and np.linalg.norm(nav.vel[:2])<.8)
-        # 宽配准超时后只缩小下一帧搜索半径。两次独立盲解必须与相对运动一致。
-        if (self.narrowNext and check and not full and getattr(mission,'coldStart',False)
-                and mission.crossChecked and self.consistentViews):
-            wide = False
-        self.narrowNext = False
-        if not check and stamp-self.begin<.16:
-            return
-        self.begin = stamp
-        if full:
-            if mission.firstFrame is None:
-                mission.firstFrame = stamp
-                if hasattr(mission, 'plan'):
-                    mission.scanSign = self.scanDirection(mission, prior)
-                    mission.status.append([t,'scan_deg',round(float(np.degrees(mission.sweep)), 1)])
-                mission.status.append([t,'search_sent',str(stamp)])
-            future = self.pool.submit(search,self.edges,gray,prior)
-        else:
-            if (not check and getattr(mission,'customBoxes',False)
-                    and mission.stage in ('out','back_entry','home') and nav.locked
-                    and t-nav.lastAlt<.12 and t-nav.lastFlow<.12 and t-nav.lastTag>.20):
-                future = self.pool.submit(self.legFix,gray,prior,wide)
-            else:
-                future = self.pool.submit(self.edges.register,gray,prior,wide,rangeAided=t-nav.lastAlt<.12)
-        self.job = future,capture,full,second,wide,check
-
-    def poll(self, t, mission, nav):
-        if self.job is None or not self.job[0].done():
-            return
-        future,capture,full,second,wide,check = self.job
-        self.job = None
-        stamp,prior,_,shift,_ = capture
-        age = t-stamp
-        result = future.result()
-        if (not 0<=age<=(1.85 if full else .24) or (check and mission.stage not in BRIDGING)
-                or mission.stage in ('align','descend','touch','cut','complete','abort')
-                or (mission.fault is not None and stamp<=mission.fault)
-                or (check and (t-nav.lastFlow>.16 or t-nav.lastAlt>.16))):
-            self.narrowNext = bool(check and wide and not full and age>.24
-                                   and getattr(mission,'coldStart',False))
-            self.events.append(dict(t=t,stamp=stamp,stage='late',reason='expired'))
-            return
-        before = nav.pos[:2].copy()
-        if full:
-            self.events.append(dict(t=t,stamp=stamp,stage='search',reason=result['reason'],
-                               second=second, support=int(result['support']),residual=result['residual']))
-            mission.confirm = 0
-            if not result['ok'] and result['reason']=='ambiguous':
-                # 首次候选有歧义时也要离开重复视角。若还在转向，先用剩余的视差。
-                if second or abs(wrap(prior[3]-mission.scanYaw-mission.sweep))<.16:
-                    mission.retryScan(t)
-            if result['ok']:
-                # 将采集帧的残差叠加到当前推算位置，不覆盖刹车期间的位移。
-                delta = result['pose'][:4]-prior[:4]-(nav.shift-shift)
-                delta[3] = wrap(delta[3])
-                if t-nav.lastAlt<.12:
-                    delta[2] = 0.
-                # 刹车时的首解只确定视角。第二次全局检索仍从光流推算的位置出发。
-                if not self.matched:
-                    self.movingCandidate = (hasattr(mission,'plan') or getattr(mission,'moving',False)
-                                            or mission.stop is None or stamp<mission.stop)
-                    self.events[-1]['proposal_only'] = self.movingCandidate
-                self.events[-1]['innovation'] = delta.tolist()
-                if second and self.movingCandidate and np.linalg.norm(delta[:2]) > .18:
-                    self.events[-1]['reason'] = 'flow_disagreement'
-                    return
-                if not self.matched and self.movingCandidate:
-                    self.firstCorrection = delta.copy()
-                if second and self.firstCorrection is not None:
-                    difference = delta-self.firstCorrection
-                    self.consistentViews = bool(np.linalg.norm(difference[:2])<.06 and abs(wrap(difference[3]))<.02)
-                    self.events[-1]['consistent_views'] = self.consistentViews
-                if second or not self.movingCandidate:
-                    nav.applyDelta(delta)
-                if not self.matched:
-                    self.firstYaw = wrap(result['pose'][3])
-                    mission.status.append([t,'first_view',str(stamp)])
-                    # 首个解若出现在转弯中段，继续转动以保留第二个独立视角。
-                    mission.extraSweep = max(mission.extraSweep, min(2.23, mission.scanSign*wrap(self.firstYaw-mission.scanYaw)+.63))
-                self.matched = True
-                if second:
-                    mission.crossChecked=True
-                    mission.status.append([t,'second_view',str(stamp)])
-        else:
-            anchored = isinstance(result,tuple)
-            fix,board = result if anchored else (result,None)
-            nav.fix = fix
-            valid = validFix(fix)
-            correction = None
-            if anchored and nav.locked and t-nav.lastAlt<.12 and t-nav.lastFlow<.12 and t-nav.lastTag>.20:
-                correction = self.deckDelta(stamp,board,shift,nav.shift)
-            if anchored and (t-nav.lastTag<=.20 or (stamp-self.deckStamp<.30 and correction is None)):
-                valid = False
-            # 靠近机库时，拒绝只有单类边缘支持的修正。
-            if check and mission.crossChecked and getattr(mission,'customBoxes',False):
-                valid = (valid and min(fix.markings,fix.structure)>=45 and fix.residual<.78
-                         and np.linalg.norm(fix.update[:2])<.09 and abs(fix.update[3])<.012)
-            if (check and not mission.crossChecked) or mission.stage=='home':
-                valid = valid and relockEvidence(fix)
-            if check and self.movingCandidate and not mission.crossChecked:
-                valid = False
-            confirming = check and mission.crossChecked and self.movingCandidate
-            if confirming and mission.stage=='settle' and getattr(mission,'activeHeading',None) is not None:
-                # 几何退化时不能反复把同一视角的偏差积分进光流坐标。
-                valid = (valid and relockEvidence(fix) and stamp>=mission.scanAt
-                         and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))<.09)
-            if correction is not None:
-                valid = True
-                delta = correction
-            elif valid:
-                if confirming:
-                    delta = self.confirmationDelta(fix.update,nav.shift-shift)
-                elif anchored:
-                    flowAided = nav.locked and t-nav.lastFlow<.12 and t-nav.lastAlt<.12
-                    delta = self.edgeDelta(fix,nav.shift-shift,flowAided)
-                else:
-                    delta = fix.update*(.60 if wide else .46)
-            if valid:
-                if t-nav.lastAlt<.12:
-                    delta[2] = 0.
-                nav.applyDelta(delta)
-                nav.lastFix = stamp
-                nav.goodFix += 1
-            if check:
-                ok = self.matched and valid and relockEvidence(fix)
-                mission.confirm = mission.confirm+1 if ok else 0
-                if mission.crossChecked and mission.confirm==3 and mission.mapReadyAt is None:
-                    mission.mapReadyAt = t
-                    mission.status.append([t,'map_ready',''])
-            self.events.append(dict(t=t,stamp=stamp,stage=mission.stage,reason=fix.reason,
-                              valid=bool(valid),n=int(fix.count),marks=int(fix.markings),
-                              source='front_deck' if correction is not None else 'edges',
-                              deck_score=None if board is None else float(board[1]),
-                              deck_xy=None if board is None else board[0].tolist(),
-                              rms=float(fix.residual),sigma=float(fix.sigma),
-                              applied=delta.tolist() if valid else None,
-                              delta=None if fix.update is None else fix.update.tolist()))
-        if check:
-            mission.goal += nav.pos[:2]-before

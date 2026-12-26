@@ -2,6 +2,17 @@
 
 运行部署使用 `build_runtime.sh`，安装边界见[工作空间说明](../README.md#运行与开发隔离)。开发工具不随运行包安装；在仓库根加载 `activate_development_env.sh` 后，以 `python3 -m tools.<目录>.<模块>` 运行。
 
+| 目录 | 内容 |
+| --- | --- |
+| [build](build/) | 环境、构建和独立安装树 |
+| [diagnostics](diagnostics/) | 脱机检查、配置与证据核对 |
+| [gazebo](gazebo/) | 通用模型、渲染、基础任务与传感器检查 |
+| [sih](sih/) · [sitl](sitl/) | 本地 SIH 任务、矩阵和可视化 SITL 入口 |
+| [hardware](hardware/) | 实机检查和三项测试脚本入口 |
+| [calibration](calibration/) · [replay](replay/) | 打印标记、轨迹绘图。标定和传感器回放包见下表 |
+
+根目录旧命令通过相对符号链接保留。`test1_takeoff_land.sh`、`test2_return_turn.sh`、`test3_forward_land.sh` 和 `tag_flight_test.py` 仍放在一起，保留现场环境文件与配置的相对路径。请使用 WSL 原生 Git 检出。
+
 | 内容 | 入口 |
 | --- | --- |
 | 开发构建与完整脱机检查 | `build_all.sh`、`check_offline.sh` |

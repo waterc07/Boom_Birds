@@ -160,6 +160,8 @@
     <div id="inspection" hidden>
      <div class="inspectionHead"><h2 id="inspectionLabel"></h2><small>非接触 · 固定航线</small></div>
      <p>从己方 P01 起飞，前视单目实时识别对方装甲板。悬停 5.1 s，飞后逐帧核对前视光心到对方可见板面的三维距离是否连续 5 s 在 1 m 内。停留结束自动返回己方 P01，未检出也会返航。</p>
+     <label id="attackControl"><input id="attackMode" type="checkbox"> 抵近后撞击装甲板（撞击速度至少 3 m/s）</label>
+     <p id="attackHelp" hidden>攻击模式先完成 5.1 s 观测，再沿视线后退留出加速段并直冲所选装甲板；只使用固定观测航线。真值板心进入 0.15 m 判命中，进入前最后一个真值样本须达到 3 m/s。</p>
      <ol id="inspectionPath" aria-label="观测航线"></ol>
      <button id="editSurvey" class="outline">编辑航线及障碍</button>
      <button id="appendSurvey" class="outline" hidden>接在手动草稿之后</button>
@@ -177,8 +179,7 @@
      <span id="avoidLimit" role="status"></span>
     </div>
     <label id="radarControl">
-     <input id="radarBoard" type="checkbox" aria-label="己方雷达双板辅助定位" aria-describedby="radarSide">
-     己方雷达双板辅助定位
+     己方雷达双板定位 · 必需
      <small id="radarSide"></small>
     </label>
     <div id="editorTabs" class="switch" role="group" aria-label="选择编辑对象" hidden>

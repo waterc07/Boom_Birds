@@ -19,23 +19,23 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from simulation.rmuc2027_airframe175 import select
-from mission.rmuc2027_guidance import (TimedNavigator, rangeGeometry, retrySeed, retryVelocity, search, slope)
+from simulation.airframes.rmuc2027_airframe175 import select
+from navigation.rmuc2027_fusion import (TimedNavigator, rangeGeometry, retrySeed, retryVelocity, search, slope)
 from perception import rmuc2027_down_lk as down_lk
 from perception import rmuc2027_downward as downward
 from perception import rmuc2027_edge_fit as edge_fit
-from simulation import rmuc2027_front_render as front_render
+from simulation.sensors import rmuc2027_front_render as front_render
 from navigation import rmuc2027_recovery as recovery
 from navigation import rmuc2027_relock as map_relock
-from simulation import rmuc2027_sih as sih
+from simulation.sih import rmuc2027_sih as sih
 from scripts.rmuc2027_closed_loop import simImu, save, sihConfig, OLD, TRACK
 from perception.rmuc2027_down_lk import DownwardLK
 from perception.rmuc2027_edge_fit import EdgeMap
-from simulation.rmuc2027_fast_front import FastFront
+from simulation.sensors.rmuc2027_fast_front import FastFront
 from navigation.rmuc2027_recovery import Mission, Navigator, angles, limit
 from navigation.rmuc2027_relock import relock
 from perception.rmuc2027_seed_vio import SeedVio, estimateVector
-from simulation.rmuc2027_sih import Vehicle, YAW0
+from simulation.sih.rmuc2027_sih import Vehicle, YAW0
 from navigation.rmuc2027_track import competingYaw, validFix, relockEvidence, wrap, radiansPose
 
 

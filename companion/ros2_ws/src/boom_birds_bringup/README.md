@@ -1,5 +1,7 @@
 # Companion 姿态控制实机验证入口
 
+[waypoint_flight](../../flight/README.md#机载航点计算) 单独运行，默认只记录候选，显式启用后经 MAVROS 发布姿态和推力，未接入基础任务 launch。
+
 ## 快速了解内部架构
 
 本包负责组合感知、控制和任务入口，管理任务生命周期与运行资源。`launch/` 组合节点，`config/` 保存启动和任务配置；`boom_birds_bringup/` 内的 `lifecycle*` 管理任务会话，`tag_flight*` 和 `platform_mission.py` 组织任务，`compute_*` 管理算力配置与释放；`test/` 是回归测试。具体算法与控制出口分别属于 sensing、control 和 stereo_depth。
@@ -11,7 +13,7 @@
 
 `px4_position` 保留原有位置 setpoint 路线，两个出口互斥。此实现参考 Fast-Drone-250 的控制分工，没有移植其 ROS 1 px4ctrl、增益、推力参数或自动解锁逻辑。
 
-运行部署只安装本包的正式 launch 和配置。SIH/SITL/Gazebo 入口及参数生成器属于[仿真包](../boom_birds_sim/README.md)；构建边界见[工作空间](../../README.md#运行与开发隔离)。
+运行部署安装本包的正式 launch、配置和航点入口。SIH/SITL/Gazebo 入口及参数生成器属于[仿真包](../boom_birds_sim/README.md)；构建边界见[工作空间](../../README.md#运行与开发隔离)。
 
 Gazebo 感知输入的独立标定档位见[感知包](../boom_birds_sensing/README.md)；session 不启动本包的实机 launch，不能用模拟标定覆盖硬件配置。
 
