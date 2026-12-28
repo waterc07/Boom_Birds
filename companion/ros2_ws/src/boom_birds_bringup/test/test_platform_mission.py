@@ -51,7 +51,11 @@ def test_platform_gate_holds_vio_during_acquisition_then_suspends_navigation():
 
 def test_platform_status_loss_cancels_once_and_requests_native_land():
     node=Node();gate=PlatformMissionGate(node);gate.request()
+    from boom_birds_bringup.flight_session import FlightSession
+    node.fsm.flightSession = FlightSession()
     gate.tick(gate.requested+.6)
+    assert node.fsm.flightSession.state == "FAULT_LATCHED"
+    assert node.fsm.flightSession.reason == "platform_status_lost"
     assert gate.failed and gate.pub.sent[-1]=={"action":"cancel","session":"s1"}
     assert node.actions[-3:]==["cancel","disable_planner","land"]
     gate.tick(gate.requested+1.)

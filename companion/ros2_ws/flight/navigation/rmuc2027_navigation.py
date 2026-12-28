@@ -24,6 +24,7 @@ class Telemetry:
     imu: object  # [t, wx, wy, wz, ax, ay, az, ...]，rad/s、m/s²
     armed: bool
     offboard: bool
+    landed: bool | None = None
 
 
 def sampleImu(imu, start, end):
@@ -177,6 +178,10 @@ class NavigationRuntime:
         nav.slopeCheck = bool(self.slopeMap and plan and (mission.customBoxes or not moving) and
                               mission.stage in ('out','back_entry','brake','settle','probe'))
         nav.shortBridge = bool(plan and mission.bridgeAllowed(t,nav))
+        nav.rangeBridge = bool(nav.slopeCheck and getattr(mission,'waitForMap',False)
+                               and mission.stage in ('brake','settle','probe')
+                               and t-max(nav.lastFix,nav.lastTag,nav.verifiedPoseAt)<4.5
+                               and np.linalg.norm(nav.vel[:2])<.8)
         nav.surveyHover = bool(plan and 'observe' in plan and mission.stage=='out'
                                and mission.inside is not None and mission.holdAngle)
         accel = samples[:,4:7].mean(0)
@@ -197,8 +202,9 @@ class NavigationRuntime:
             # 首个盲解仍待复核。已知板心不能参与两帧之间的运动估计。
             obs = dict(obs,tag=None)
         if cold and cold.blind:
-            nav.lowPassage = nav.slopeCheck = False
-            nav.processDown(t,obs,attitude,accel,relativeFloor=cold.floor)
+            nav.lowPassage = nav.slopeCheck = nav.rangeBridge = False
+            floor = cold.relativeFloor(t,nav,attitude,accel,obs['distance'])
+            nav.processDown(t,obs,attitude,accel,relativeFloor=floor)
         else:
             nav.processDown(t,obs,attitude,accel,mission.stage=='boot')
         if getattr(mission, 'shockActive', False) and not mission.crossChecked and not (cold and cold.blind):
@@ -266,8 +272,14 @@ class NavigationRuntime:
                         mission.online=True
                         # 前视曝光早于取帧，断流边界和 inputs.csv 都用相机时间。
                         mission.status.append([stamp,'camera_on' if mission.mode=='camera' else 'vio_on',''])
-                    stableView = ((getattr(mission,'activeHeading',None) is None and not getattr(mission,'shockActive',False))
+                    stableView = ((getattr(mission,'activeHeading',None) is None
+                                   and not getattr(mission,'shockActive',False)
+                                   and not getattr(mission,'waitForMap',False))
                                   or (mission.crossChecked and mission.confirm>=3))
+                    if getattr(mission,'waitForMap',False):
+                        stableView = (stableView and mission.quietSince is not None
+                                      and t-mission.quietSince>=.22 and np.linalg.norm(nav.vel[:2])<=.13
+                                      and abs(nav.vel[2])<=.10 and t-nav.lastFix<.21)
                     if (stableView and mission.firstFrame is not None
                             and (not cold or (not cold.blind and cold.ready()))):
                         seed = seedAfterLoss(t,mission,nav,attitude)

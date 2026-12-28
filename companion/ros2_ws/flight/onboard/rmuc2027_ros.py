@@ -29,6 +29,7 @@ class Measurements:
         self.imu = deque(maxlen=200)
         self.attitudes = deque(maxlen=20)
         self.state = self.front = self.tag = self.tof = self.distance = None
+        self.extended = None
         self.reason = 'waiting for flow'
 
     def tick(self, msg, now):
@@ -59,6 +60,8 @@ class Measurements:
         row = dict(stamp=t, attitude_wxyz=px4Attitude(att.orientation), imu_frd=imu,
                    armed=state.armed, offboard=state.mode=='OFFBOARD', flow_frd=flow,
                    gyro_frd=gyro, dt=dt, quality=msg.quality, distance=sample.range)
+        if self.extended is not None and 0. <= t-stamp(self.extended) <= 1.5:
+            row['landed'] = self.extended.landed_state == 1
         front = tag = tof = None
         if self.front is not None and self.front[0] <= t:
             front, self.front = self.front, None
@@ -90,7 +93,7 @@ def listen(stream, limit, rosArgs, *, fcuUrl=None, hardware=False, reliableImage
     from rclpy.qos import qos_profile_sensor_data as sensor
     from cv_bridge import CvBridge
     from sensor_msgs.msg import Imu, Range, Image
-    from mavros_msgs.msg import OpticalFlowRad, State
+    from mavros_msgs.msg import ExtendedState, OpticalFlowRad, State
 
     bridge = CvBridge()
     rclpy.init(args=rosArgs)
@@ -127,6 +130,8 @@ def listen(stream, limit, rosArgs, *, fcuUrl=None, hardware=False, reliableImage
             inputs.tof = TofFrame(stamp(msg), bridge.imgmsg_to_cv2(msg))
 
         node.create_subscription(State, '/mavros/state', lambda m: setattr(inputs,'state',m), sensor)
+        node.create_subscription(ExtendedState, '/mavros/extended_state',
+                                 lambda m: setattr(inputs, 'extended', m), sensor)
         node.create_subscription(Imu, '/mavros/imu/data', lambda m: inputs.attitudes.append(m), sensor)
         node.create_subscription(Imu, '/boom_birds/imu', inputs.inertial, sensor)
         node.create_subscription(Range, '/boom_birds/platform/range', lambda m: setattr(inputs,'distance',m), sensor)
@@ -141,7 +146,8 @@ def listen(stream, limit, rosArgs, *, fcuUrl=None, hardware=False, reliableImage
             rclpy.spin_once(node, timeout_sec=.05)
             if count != stream.count:
                 last, count = time.monotonic(), stream.count
-            if time.monotonic()-last > (.3 if count else 10.):
+            if time.monotonic()-last > (.15 if count else 10.):
+                stream.port.fail('telemetry_stall' if count else 'startup_timeout')
                 raise TimeoutError(inputs.reason)
     finally:
         if backend is not None:

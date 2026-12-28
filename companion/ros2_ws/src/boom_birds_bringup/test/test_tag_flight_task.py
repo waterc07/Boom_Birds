@@ -86,6 +86,8 @@ def runTask(name, yaw=0., *, partialDepth=False, depthPeriodTicks=1, useForwardD
         if f.state in (State.COMPLETE, State.FAULT_LATCHED):
             break
     assert f.state == State.COMPLETE, (f.state, f.reason, phases, now)
+    assert (f.flightSession.state, f.flightSession.reason) == ("COMPLETE", "landed_disarmed")
+    assert f.tick(now+.02, o) == []
     assert f.goal_reached and actionsSeen.count("land") == 1
     assert now < f.mission.flight_budget_s
     assert math.dist(position[:2], tag[:2]) < .05
@@ -125,6 +127,49 @@ def airborneTask():
     f.beginStage(1.)
     f.beginStage(1.1)
     return f, o
+
+
+@pytest.mark.parametrize("fault,reason", [("status", "telemetry_stall"), ("mode", "offboard_lost"),
+                                          ("disarm", "unexpected_disarm")])
+def test_tag_session_fault_latches_until_restart(fault, reason):
+    f,o = airborneTask()
+    tickClear(f,1.2,o)
+    assert f.flightSession.active
+    bad = {"status": replace(o,status_age=2.), "mode": replace(o,mode_detail="position"),
+           "disarm": replace(o,armed=False)}[fault]
+    actions = tickClear(f,1.24,bad)
+    assert "hold_setpoint" not in actions and "disarm" not in actions
+    assert ("land" in actions) == (fault != "mode")
+    assert (f.flightSession.state, f.flightSession.reason) == ("FAULT_LATCHED", reason)
+    assert not tickClear(f,1.28,o)
+    assert not f.start("next",(0.,0.,0.),2.)
+
+
+@pytest.mark.parametrize("bad,reason", [
+    (dict(session="stale"), "session_changed"),
+    (dict(fcu_epoch=2<<32), "flight_controller_restart"),
+    (dict(fcu_epoch=None), "flight_controller_restart"),
+])
+def test_tag_platform_rejects_stale_completion(bad, reason):
+    f,o = airborneTask()
+    tickClear(f,1.2,o)
+    f.boot_epoch = 1
+    status = dict(session=f.session,fcu_epoch=1<<32,landed_disarmed=True)
+    assert f.platformComplete(1.3,{**status,**bad},"")
+    assert f.platformComplete(1.4,status,"")
+    assert (f.flightSession.state, f.flightSession.reason) == ("FAULT_LATCHED", reason)
+
+
+def test_tag_platform_completion_needs_fresh_ground_and_disarm():
+    f,o = airborneTask()
+    tickClear(f,1.2,o)
+    f.boot_epoch = 1
+    status = dict(session=f.session,fcu_epoch=1<<32)
+    assert not f.platformComplete(1.3,status,"")
+    assert not f.platformComplete(1.4,dict(status,landed_disarmed=False),"")
+    assert f.flightSession.state == "WAIT_DISARM"
+    assert f.platformComplete(1.5,dict(status,landed_disarmed=True),"")
+    assert f.flightSession.state == "COMPLETE"
 
 
 def test_tag_loss_stops_descent_and_falls_back_without_disarming():

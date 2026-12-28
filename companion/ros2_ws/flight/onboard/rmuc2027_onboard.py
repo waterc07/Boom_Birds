@@ -24,7 +24,7 @@ _FLIP = np.diag([1.,-1.,-1.])
 _calibration = Lock()
 
 
-def px4Telemetry(stamp, attitudeWxyz, imuFrd, *, armed, offboard):
+def px4Telemetry(stamp, attitudeWxyz, imuFrd, *, armed, offboard, landed=None):
     """PX4 ATTITUDE_QUATERNION 和 HIGHRES_IMU。时间统一到曝光时钟，保留最近 200 条。"""
     if type(armed) is not bool or type(offboard) is not bool:
         raise ValueError('expected boolean PX4 state')
@@ -38,7 +38,9 @@ def px4Telemetry(stamp, attitudeWxyz, imuFrd, *, armed, offboard):
         raise ValueError('invalid PX4 IMU history')
     raw[:,[2,3,5,6]] *= -1
     attitude = _FLIP @ Rotation.from_quat(np.roll(q,-1)).as_matrix() @ _FLIP
-    return Telemetry(stamp,attitude,raw,armed,offboard)
+    if landed is not None and type(landed) is not bool:
+        raise ValueError('expected boolean landed readback')
+    return Telemetry(stamp,attitude,raw,armed,offboard,landed)
 
 
 def checkedRoute(plan, anchor, field):

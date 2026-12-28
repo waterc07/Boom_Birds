@@ -68,6 +68,8 @@ class ColdFlight:
         if self.clearAt is not None or (not fallback and (t!=m.fault or not m.injected)):
             raise RuntimeError('unexpected blind reset')
         self.clearAt = t
+        m.coldStart = True
+        self.floorSamples = deque(maxlen=3)
         self.retiring = runtime.pool.submit(retireVio, runtime.pending, runtime.vio)
         runtime.pending = runtime.state = runtime.lastNear = None
         runtime.trackCount = 0
@@ -119,6 +121,31 @@ class ColdFlight:
         self.floor = float(attitude[2]@nav.anchor.rangeOffset - sample['distance']*attitude[2,2])
         self.ranges.append((t,float(sample['distance'])))
         runtime.front.history.append(nav.snapshot(t,attitude))
+
+    def relativeFloor(self, t, nav, attitude, accel, distance):
+        # 制动横跨台阶时，斜距跳变不能积分成垂速。用短时惯导预测检验回波。
+        samples = self.floorSamples
+        if not 0. < distance < 6. or attitude[2,2] <= .65:
+            samples.clear()
+            return np.nan
+        dt = t-nav.lastDown
+        z = nav.pos[2]+dt*nav.vel[2]+.5*dt*dt*(attitude[2]@accel-9.80665)
+        floor = z+attitude[2]@nav.anchor.rangeOffset-distance*attitude[2,2]
+        if abs(floor-self.floor)<.04:
+            samples.clear()
+            return self.floor
+        if samples and t-samples[-1][0]>.08:
+            samples.clear()
+        samples.append((t,float(floor)))
+        if len(samples)==3 and t-nav.lastFlow<.12 and t-nav.lastAlt<.65:
+            planes = [value for _,value in samples]
+            if max(planes)-min(planes)<.018:
+                self.floor = float(np.median(planes))
+                samples.clear()
+                nav.altitudes.clear()
+                self.write(kind='floor',t=t,floor=self.floor)
+                return self.floor
+        return np.nan
 
     def ready(self):
         if self.retiring is not None:
@@ -344,8 +371,9 @@ class ScanningFlight(ColdFlight):
         if (m.stage!='settle' or t-nav.lastAlt>.12 or t-nav.lastFlow>.12
                 or np.linalg.norm(nav.vel[:2])>.20 or abs(nav.vel[2])>.15):
             return
-        # 未出首解时利用计算时间转向。复核帧送出后先保持，避免确认后再反转。
-        pending = int(self.job is not None and self.fixedAt is not None)
+        # 静态盲扫在检索期间继续转到下一候选角。按曝光位姿复核，不倒转回旧航向。
+        advance = getattr(m,'waitForMap',False) and not getattr(m,'shockActive',False)
+        pending = int(self.job is not None and self.fixedAt is not None and not advance)
         goal = min(self.attempts-pending,self.count-1)*self.step
         self.travel = min(goal,self.travel+self.rate*dt)
         m.activeHeading = m.scanYaw+self.direction*self.travel
@@ -388,11 +416,10 @@ class ScanningFlight(ColdFlight):
         delta = difference(first[:4],pose[:4],self.turn(i,j),self.motion(i,j))
         self.align(runtime,pose,local)
         self.verifiedAt = m.scanAt = m.refineAt = m.viewSince = t
-        if getattr(m,'shockActive',False):
-            # 已用光流补偿至当前周期。仅允许恢复同平面测高，不计入局部配准的确认次数。
-            nav.verifiedPoseAt = t
+        # 双视角位姿仅供重获测高，不计入局部配准的确认次数。
+        nav.verifiedPoseAt = t
         m.scanYaw = wrap(m.scanYaw+nav.yawOffset)
-        m.extraSweep = j*self.step
+        m.extraSweep = max(j*self.step,self.travel)
         m.scanSign = self.direction
         m.activeHeading = m.commandYaw = m.scanYaw+m.sweep
         if mapper.edges is not None:

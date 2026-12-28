@@ -172,3 +172,27 @@ def test_reacquire_level_terrain_after_step(bad):
         assert n.lastAlt==t and n.vel[2]<0.
     else:
         assert n.lastAlt<=1.
+
+
+@pytest.mark.parametrize('case', ['flat','two_levels','slant','missing','stale','gap','unverified'])
+def test_terrace_recovery_requires_one_level_and_three_current_returns(case):
+    d = slope()
+    def cast(origins, axes):
+        if case == 'two_levels':
+            return np.where(origins[:,0]>RANGE[0],1.52,1.62)
+        if case == 'slant':
+            return 1.58 + 2.*(origins[:,0]-RANGE[0])
+        return np.full(len(origins),1.52)
+    d.cast = cast
+    n = TimedNavigator(d,None)
+    n.slopeCheck = True
+    n.rangeBridge = case!='unverified'
+    n.pos[:] = 0.,0.,2.4
+    n.lastDown = n.lastAlt = 1.
+    for j,t in enumerate((1.04,1.08,1.20 if case=='gap' else 1.12)):
+        n.lastFlow = t if case!='stale' else .5
+        sample = dict(velocity_flu=None,tag=None,distance=np.nan if case=='missing' and j==1 else 1.60)
+        n.processDown(t,sample,np.eye(3),np.array([0.,0.,9.80665]))
+        assert n.flatUpdates == int(case=='flat' and j==2)
+    assert n.vel[2] == pytest.approx(0.)
+    assert n.pos[2] == pytest.approx(2.412 if case=='flat' else 2.4)

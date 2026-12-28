@@ -290,7 +290,8 @@ def _run(args, airframe, plan=None):
         mission.coldStart = True
     vio = configure(root,args.vio,args.guarded,airframe,
                     denseRestart=bool(gpu and (crossing or index) and not mission.customBoxes),
-                    survey=bool(plan and 'observe' in plan), blindScan=bool(index))
+                    survey=bool(plan and 'observe' in plan), blindScan=bool(index),
+                    waypoint=bool(gpu and plan and not mission.moving and 'attack' not in plan))
     drained = 0
     settings = vars(args).copy()
     if fallback:
@@ -393,6 +394,8 @@ def _run(args, airframe, plan=None):
                     retry=args.retry,guarded=args.guarded,checkAnchor=bool(plan and station),
                     slopeMap=bool(gpu),root=root,recorded=recorded,gap=gap,cold=cold,radar=radar)
             flight = WaypointFlight(runtime) if plan else None
+            if flight:
+                stack.enter_context(flight.record(root))
             vehicle.socket.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,2**20)
             vehicle.socket = PacketClock(vehicle.socket)
             profile = csv.writer(stack.enter_context((root/'loop.csv').open('x'))) if plan else None
@@ -454,7 +457,7 @@ def _run(args, airframe, plan=None):
                 if args.gazebo_scene:
                     vehicle.errors.perturb(obs)
                 sensorEndNs = time.monotonic_ns()
-                data = Telemetry(t,vehicle.att,vehicle.imu,vehicle.armed,vehicle.offboard)
+                data = Telemetry(t,vehicle.att,vehicle.imu,vehicle.armed,vehicle.offboard,vehicle.grounded(t))
                 if vibration:
                     data = vibration.apply(data, mission.stage, source)
                 outage = mission.outageAt(t)
@@ -465,7 +468,12 @@ def _run(args, airframe, plan=None):
                 stage, previous = mission.stage, runtime.frame
                 if flight:
                     target = flight.cycle(data, obs, outage=outage, sampleDepth=lambda: depth.sample(t,truth,rot))
-                    control = flight.control
+                    if flight.stopped and mission.stage not in ('abort', 'complete'):
+                        if flight.state == 'COMPLETE':
+                            mission.change(t, 'complete')
+                        else:
+                            mission.change(t, 'abort', flight.reason)
+                    control = (0., 0., 0., 0.) if flight.stopped else flight.control
                     frame = runtime.frame
                 else:
                     frame = runtime.advance(data,obs,outage=outage)
@@ -489,7 +497,7 @@ def _run(args, airframe, plan=None):
                         lastCmd=t
                     if t-first>18:
                         mission.change(t,'abort','no_arm')
-                if mission.stage!='abort':
+                if mission.stage!='abort' and not (flight and flight.stopped):
                     if flight and args.gazebo_scene and target is not None:
                         vehicle.sendTarget(target)
                     elif flight and args.gazebo_scene and mission.stage=='boot' and not data.armed:
@@ -523,11 +531,13 @@ def _run(args, airframe, plan=None):
                 assert len(row)==len(names)
                 writer.writerow(row)
                 rows.append(row)
-                # 此行记下注入前最后的 VIO 状态。下个传感器周期开始前完成坐标系切换。
-                if cold and mission.fault==t and mission.injected:
+                # 冲击回退也会预加载扫描器。只有显式盲检索试验才在注入时清空先验。
+                if index and mission.fault==t and mission.injected:
                     cold.clear(runtime,data,obs)
                 if mission.stage in ('abort','complete'):
                     break
+            if flight and mission.stage == 'abort':
+                flight.fail(mission.reason)
             runtime.close()
     finally:
         vio.close()

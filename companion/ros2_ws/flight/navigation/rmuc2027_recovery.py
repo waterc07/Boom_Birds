@@ -56,12 +56,14 @@ class Navigator:
         self.flowRejectedAt = -100.
         self.slopeStamp = self.flatStamp = -100.
         self.flatUpdates = 0
+        self.terrace = deque(maxlen=3)
         self.slopeUpdates = self.scaledTracks = 0
         self.edgeTime = -100.
         self.edgeUpdates = 0
         self.returnVio = self.recoveredVio = False
         self.flowHistory = deque(maxlen=20)
         self.motionWindow = deque(maxlen=20)
+        self.rangeBridge = self.tagProbe = False
         self.tagVelocityUpdates = 0
         self.coupled = self.streak = self.updates = 0
         self.ready = self.vioReady = False
@@ -76,6 +78,9 @@ class Navigator:
         self.tag = None
         self.yaw = wrap(angles(attitude)[0]+self.yawOffset)
         frame = Rotation.from_euler('z', self.yawOffset).as_matrix() @ attitude
+        if (not self.rangeBridge or ground or self.lastDown is None
+                or not 0<t-self.lastDown<=.08 or not np.isfinite(sample['distance'])):
+            self.terrace.clear()
         if self.lastDown is None or ground:
             self.slopeStamp = self.flatStamp = self.edgeTime = -100.
             self.pos[:] = self.anchor.dock
@@ -140,7 +145,11 @@ class Navigator:
             residual = z-self.pos[2]
             ambiguous = self.slopeCheck and (not np.isfinite(z) or abs(residual)>=.045)
             # 跨面时的斜距跳变不直接修正垂速。离开台阶后用连续同平面回波重获高度。
-            if (self.slopeCheck and .02<=abs(residual)<.18 and t-self.lastAlt<.65
+            if self.rangeBridge and not self.terrain.uniformFloor(self.pos,frame,floor):
+                # 跨斜面时即使单帧误差很小，连续写入也会造成虚假垂速。
+                ambiguous = True
+                self.flatStamp = -100.
+            elif (self.slopeCheck and .02<=abs(residual)<.18 and t-self.lastAlt<.65
                     and t-self.lastFlow<.12 and t-max(self.lastCoupled,self.lastFix,self.lastTag,self.verifiedPoseAt)<.28):
                 if not self.terrain.uniformFloor(self.pos,frame,floor):
                     ambiguous = True
@@ -156,13 +165,27 @@ class Navigator:
             else:
                 self.flatStamp = -100.
             steep = (ambiguous and t-self.lastAlt < .65
-                     and t-self.lastFlow < .12 and (self.shortBridge or t-max(self.lastCoupled,self.lastFix,self.lastTag)<.28))
+                     and t-self.lastFlow < .12 and (self.shortBridge or self.rangeBridge
+                     or t-max(self.lastCoupled,self.lastFix,self.lastTag)<.28))
+            residual = (self.terrain.terraceResidual(self.pos,frame,distance)
+                        if steep and self.rangeBridge else None)
+            if residual is None:
+                self.terrace.clear()
+            else:
+                self.terrace.append(residual)
+                if len(self.terrace)==3 and np.ptp(self.terrace)<.018:
+                    # 只校正高度，跨台阶的距离差不能当成垂速。
+                    self.pos[2] += np.clip(.25*residual,-.012,.012)
+                    self.lastAlt = t
+                    self.flatUpdates += 1
             if steep:
                 match = self.terrain.slopeMatch(self.pos,frame,distance)
                 if match is not None:
                     if 0 < t-self.slopeStamp <= .09 and np.linalg.norm(match-self.slopePrior)<.08:
                         correction = np.clip(.30*match[:2],-.018,.018)
-                        self.applyDelta(np.r_[correction,0.,0.])
+                        # 断流期间只核对邻域是否存在相容回波，不能改写双视角搜索先验。
+                        if not self.rangeBridge:
+                            self.applyDelta(np.r_[correction,0.,0.])
                         # 斜距只验证当前高度与邻域相容。坡上的水平误差不能反复注入垂速。
                         self.lastAlt = t
                         self.slopeUpdates += 1
@@ -192,6 +215,7 @@ class Navigator:
         self.verifiedPoseAt = -100.
         self.slopeStamp = self.flatStamp = -100.
         self.motionWindow.clear()
+        self.terrace.clear()
         self.locked = False
         self.streak = self.updates = 0
         self.ready = self.vioReady = False
@@ -251,7 +275,7 @@ class Navigator:
             self.local = local
             self.ref = np.r_[self.pos,self.yaw]
         window = self.motionWindow
-        if self.returnVio:
+        if self.returnVio or self.tagProbe:
             if window and t <= window[-1][0]:
                 window.clear()
             while window and t-window[0][0] > .18+1.e-9:
@@ -275,12 +299,14 @@ class Navigator:
             useFlow = (self.returnVio and self.recoveredVio and self.locked and
                        not tagged and self.flowWeight(t)>0.)
             velocityOnly = useFlow and motionError >= .38
-            if (self.returnVio and tagged) or useFlow:
+            tagVelocity = (self.returnVio and self.locked) or (
+                self.tagProbe and t-self.lastFix<.21 and t-self.lastFlow<.12 and t-self.lastAlt<.12)
+            if (tagVelocity and tagged) or useFlow:
                 motionError = self.returnMotionError(rot, motionError)
             if np.linalg.norm(prediction-self.pos) < .12 and motionError < .38:
                 if t-self.lastTag<.25:
                     # 标签锚定位置。返航时用前视独立的速度观测阻尼，不向板心写入视觉位移。
-                    if self.returnVio and self.locked and state['updates']>self.updates:
+                    if tagVelocity and state['updates']>self.updates:
                         velocity = rot.apply([state['vx'],state['vy'],state['vz']])
                         if np.linalg.norm(velocity-self.vel) < .38:
                             self.vel[:2] += .10*(velocity[:2]-self.vel[:2])

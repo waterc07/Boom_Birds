@@ -189,6 +189,8 @@ class PlatformBridge:
         self.pub.publish(String(data=json.dumps(dict(**asdict(self.output),
             producer=self.producer, status_sequence=self.status_sequence,
             stamp_monotonic=now, fcu_epoch=self.executor.core.epoch,
+            landed_disarmed=bool(flight and flight.connected and flight.epoch==self.executor.core.epoch
+                                 and flight.landed is True and not flight.armed),
             confirmed=self.executor.core.confirmed, released=self.executor.core.released,
             release_state=self.executor.release_state, release_attempts=self.executor.release_attempts,
             history_evicted=self.executor.history_evicted,

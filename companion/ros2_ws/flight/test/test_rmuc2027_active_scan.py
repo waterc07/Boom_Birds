@@ -244,3 +244,57 @@ def test_shock_near_boundary_turns_inward_before_blind_verification(tmp_path,yaw
     assert runtime.cold.eligible(runtime,2.1,local,True)
     local[3] -= sign*np.pi/2
     assert not runtime.cold.eligible(runtime,2.1,local,True)
+
+
+@pytest.mark.parametrize('static,shock,advance',[(True,False,True),(False,False,False),(True,True,False)])
+def test_turn_during_pending_verification_preserves_position(tmp_path,static,shock,advance):
+    from concurrent.futures import Future
+    r = reset(tmp_path)
+    c,m,n = r.cold,r.mission,r.nav
+    m.stage,m.waitForMap,m.shockActive = 'settle',static,shock
+    c.attempts,c.fixedAt,c.travel = 2,2.,c.step
+    c.job = Future(),{},None,True
+    n.lastAlt=n.lastFlow=2.1
+    before = n.pos.copy()
+    c.poll(r,2.1,2.)
+    assert (c.travel>c.step)==advance
+    assert not m.crossChecked and not n.locked
+    np.testing.assert_array_equal(n.pos,before)
+
+
+def test_one_extra_confirmation_window_after_paired_correction(tmp_path):
+    r = reset(tmp_path)
+    m,n = r.mission,r.nav
+    m.stage,m.waitForMap,m.coldStart = 'settle',True,False
+    m.crossChecked = True
+    m.viewSince = m.scanAt = m.pairedScan = 2.
+    m.confirm = 0
+    n.yaw = m.activeHeading = m.scanYaw+m.sweep
+    for t in (2.8,3.07):
+        n.lastFlow = n.lastAlt = t
+        m.refineHeading(t,n)
+        assert not n.locked and not m.confirm
+        if t==2.8:
+            assert m.scanAt==2.
+    assert m.scanAt==3.07 and m.status[-1][1]=='map_turn'
+    assert m.viewDwell()==.51
+
+
+@pytest.mark.parametrize('confirm,age,stay', [(2,.126,True),(1,.14,True),(0,.14,False),
+                                             (2,.25,False),(2,-.01,False),(2,.30,False)])
+def test_pending_confirmation_expires_at_exposure_not_at_poll(tmp_path,confirm,age,stay):
+    r=reset(tmp_path)
+    m,n=r.mission,r.nav
+    m.stage,m.waitForMap,m.crossChecked='settle',True,True
+    m.viewSince=m.scanAt=m.pairedScan=29.56
+    m.confirm=confirm
+    n.yaw=m.activeHeading=m.scanYaw+m.sweep
+    n.lastFlow=n.lastAlt=30.62
+    n.lastFix=30.328
+    m.pendingFix=30.62-age
+    m.refineHeading(30.62,n)
+    assert (m.scanAt==29.56)==stay
+    assert m.confirm==(confirm if stay else 0)
+    n.lastFlow=n.lastAlt=30.88
+    m.refineHeading(30.88,n)
+    assert m.scanAt!=29.56 and m.confirm==0 and not n.locked

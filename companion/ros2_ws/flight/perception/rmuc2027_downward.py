@@ -144,6 +144,22 @@ class GroundMap:
             return None
         return median
 
+    def terraceResidual(self, xyz, rotation, distance):
+        # 台阶处只接受邻域内唯一、近水平且与惯导高度相容的回波簇。
+        axis = -rotation[:,2]
+        if axis[2]>-.8 or not .08<distance<6.:
+            return None
+        offsets = SLOPE_OFFSETS[np.linalg.norm(SLOPE_OFFSETS[:,:2],axis=1)<=.16]
+        depth = self.cast(xyz+rotation@self.rangeOffset+offsets,np.broadcast_to(axis,offsets.shape))
+        dz = (depth-distance)*axis[2]
+        near = dz[np.abs(dz)<.12]
+        if len(near)<.20*len(offsets):
+            return None
+        residual = float(np.median(near))
+        if np.mean(np.abs(near-residual)<.012)<.85:
+            return None
+        return residual
+
     def slopeMatch(self, xyz, rotation, distance):
         """陡坡上用实测斜距匹配邻域。平台边缘的多解不做水平修正。"""
         axis = -rotation[:,2]

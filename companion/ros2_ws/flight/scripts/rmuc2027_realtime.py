@@ -85,14 +85,14 @@ class RealtimeMission(Mission):
         return roll,pitch,heading,thrust
 
 
-def configure(root, binary, guarded, airframe=None, *, denseRestart=False, survey=False, blindScan=False):
+def configure(root, binary, guarded, airframe=None, *, denseRestart=False, survey=False, blindScan=False, waypoint=False):
     start = sihConfig(root)
     if airframe is not None and airframe.name=='175g':
         airframe.calibrate(start.with_name('kalibr_imucam_chain.yaml'))
     restart = start.with_name('airborne.yaml')
     text = start.read_text()
     options = dict(try_zupt=0, fi_max_dist=20., num_pts=285, min_px_dist=10, fast_threshold=8)
-    if (survey or blindScan) and guarded:
+    if (survey or blindScan or waypoint) and guarded:
         # 导航估计直接初始化时跳过 OpenVINS 常规初始化后的 set_num_features。
         # 大角度转向前需显式设置跟踪点预算，否则沿用初始化的 50 点。
         options['init_max_features'] = options['num_pts']

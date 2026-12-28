@@ -106,12 +106,15 @@ class WaypointMission(ReturnPath, LegGuidance):
     def updateVioPolicy(self, nav):
         # 无箱体的固定观测也需要返航融合。标签锚定位置时只接收通过一致性校验的前视速度。
         returning = self.stage in ('home','back_entry')
+        nav.tagProbe = (self.stage=='probe' and self.crossChecked and self.confirm>=3
+                        and self.resetAt is not None and not self.shockActive)
         surveyReturn = returning and 'observe' in self.plan
         aidedLeg = (self.customBoxes and self.stage in ('out','back_entry')
                     and (self.fault is None or self.restored is not None))
         direct = (self.stage=='out' and self.index+1==len(self.points)
                   and np.linalg.norm(self.goal-self.home)<=.01)
-        recovered = self.coldRoute and self.crossChecked and self.restored is not None
+        recovered = ((self.coldRoute or getattr(self,'waitForMap',False))
+                     and self.crossChecked and self.restored is not None)
         nav.recoveredVio = recovered or surveyReturn or (self.crossing and (
             self.restored is not None or aidedLeg or (self.customBoxes and nav.lowPassage)))
         nav.returnVio = (recovered and returning) or surveyReturn or (self.crossing and (returning or direct or aidedLeg))
@@ -303,6 +306,7 @@ class WaypointMission(ReturnPath, LegGuidance):
                 self.record(t, 'attack_impact', self.attackLabel)
         self.record(t, 'shock', event)
         self.shockActive = True
+        self.waitForMap = False
         self.searchSince = t
         self.activeHeading = None
         self.viewOptions = self.viewJob = None
@@ -409,6 +413,7 @@ class WaypointMission(ReturnPath, LegGuidance):
     def beginLoss(self, t, nav, *, injected):
         self.fault = t
         self.injected = injected
+        self.waitForMap = not self.moving and not self.customBoxes
         self.online = False
         self.scanYaw = nav.yaw
         if not injected:
@@ -623,8 +628,28 @@ class WaypointMission(ReturnPath, LegGuidance):
                 self.goal = self.hold + .26*np.array([math.cos(self.scanYaw), math.sin(self.scanYaw)])
             elif (old == 'brake' and self.stage == 'settle' and self.speed > 1.8
                   and not getattr(self,'coldStart',False)):
-                self.hold += (.0 if self.moving else .04)*direction
+                # 高速制动后先沿刚飞过的直线段退离测距换面区。
+                if getattr(self,'waitForMap',False) and self.egoRef is None and self.bypass is None:
+                    self.hold -= min(.43,max(0.,(self.hold-self.origin)@direction))*direction
+                elif not self.moving:
+                    self.hold += .04*direction
                 self.goal = self.hold.copy()
+            elif getattr(self,'waitForMap',False) and self.stage=='probe':
+                # 在刚飞过的航段上取视差。停在探测终点仍未确认时沿原路退回保持点。
+                if old=='settle':
+                    self.probe = self.hold - direction*min(.36, np.linalg.norm(self.hold-self.origin))
+                    self.goal = self.probe.copy()
+                elif (not self.backtrack and t-self.since>1.6 and t-nav.lastFlow<.12
+                      and t-nav.lastAlt<.12 and np.linalg.norm(nav.pos[:2]-self.probe)<.12):
+                    self.backtrack = True
+                    self.goal = self.hold.copy()
+                    self.record(t,'probe_reverse')
+                elif (self.backtrack and self.activeHeading is not None and self.crossChecked
+                      and self.mapReadyAt is not None and t-nav.lastFix>.30):
+                    # VIO 重试依赖新地图确认，不能再用 VIO 更新阻止稳机换角。
+                    # refineHeading 检查光流、测距和速度，换角不授予重锁。
+                    self.confirm = 0
+                    self.refineHeading(t,nav)
             elif old == 'settle' and self.stage == 'probe':
                 self.probe = self.hold+.14*np.array([math.cos(self.scanYaw+self.sweep), math.sin(self.scanYaw+self.sweep)])
                 self.goal = self.probe.copy()

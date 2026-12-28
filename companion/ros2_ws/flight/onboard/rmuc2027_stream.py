@@ -14,17 +14,25 @@ class FlightStream:
         self.port, self.log = port, log
         self.flat = profile['terrain'] == 'flat'
         self.request = root/'return.request'
-        self.last = None
         self.count = 0
         self.range = leverArm(profile['sensors_flu_m']['range'])
         self.flow = leverArm(profile['sensors_flu_m']['flow'])
 
     def accept(self, sample, *, front=None, tag=None, tof=None):
+        try:
+            return self._accept(sample, front, tag, tof)
+        except Exception as exc:
+            self.port.fail(str(exc) or type(exc).__name__)
+            raise
+
+    def _accept(self, sample, front, tag, tof):
         t = sample['stamp']
-        if self.last is not None and not 0. < t-self.last <= .15:
-            raise ValueError('stale or interrupted sensor stream')
+        # 在帧进入下视积分和前视队列之前拒绝断流。
+        self.port.checkStamp(t)
+        if self.port.stopped:
+            return None
         data = px4Telemetry(t, sample['attitude_wxyz'], sample['imu_frd'],
-                            armed=sample['armed'], offboard=sample['offboard'])
+                            armed=sample['armed'], offboard=sample['offboard'], landed=sample.get('landed'))
         self.telemetry = data
         flow = np.asarray(sample['flow_frd'], float)
         gyro = np.asarray(sample['gyro_frd'], float)
@@ -51,9 +59,9 @@ class FlightStream:
             down = self.port.downward.updateRates(t, flow, distance, gyro, quality, dt, tag)
             target = self.port.cycle(data, down, tof)
             stage = self.port.runtime.mission.stage
-        self.last = t
         self.count += 1
         row = dict(stamp=t, stage=stage, stopped=self.port.stopped,
+                   state=self.port.state, phase=self.port.phase, reason=self.port.reason,
                    position_enu_m=self.port.runtime.nav.pos.tolist(),
                    candidate=None if target is None else asdict(target))
         print(json.dumps(row, allow_nan=False), file=self.log, flush=True)

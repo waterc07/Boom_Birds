@@ -126,6 +126,9 @@ class PlatformMissionGate:
     def fail(self,reason):
         if reason and not self.failed:
             self.failed=True;self.failure=reason
+            session = getattr(self.node.fsm, "flightSession", None)
+            if session is not None:
+                session.fail(reason)
 
     def report(self):
         status=self.status or {}
@@ -165,13 +168,22 @@ class PlatformMissionGate:
                 if self.handover and self.releaseRequired and not self.releaseVerified():
                     # 已落地但 VIO 未确认退出：不把本条任务报告为成功。
                     self.fail("compute_release_not_verified")
+                complete = getattr(n.fsm, "platformComplete", None)
+                if complete:
+                    if not complete(now, self.status, self.failure if self.failed else ""):
+                        return True
+                    if n.fsm.flightSession.state == "FAULT_LATCHED":
+                        self.fail(n.fsm.flightSession.reason)
+                        n.fsm.transition(State.FAULT_LATCHED, now, self.failure)
+                        self.active = False
+                        return True
                 if n.fsm.state!=State.COMPLETE:
                     n.fsm.entered=now
                 n.fsm.state=State.COMPLETE
                 self.active=False
                 n.fsm.reason=("platform_landed_disarmed" if not self.failed
                               else self.failure)
-            elif state in ("NAVIGATION","ACQUIRE"):
+            elif not self.failed and state in ("NAVIGATION","ACQUIRE"):
                 n._hold()  # VIO 仍持有输出；采集阶段维持当前高度。
             elif state=="NATIVE_LAND":
                 # 近地按设计交给 PX4 Land 不是故障；其它原因进入 NATIVE_LAND 仍记失败。

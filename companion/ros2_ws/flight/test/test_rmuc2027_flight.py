@@ -150,6 +150,94 @@ def test_no_resume_after_control_loss():
         assert (port.cycle(data,{}) is not None) == (i==0)
 
 
+@pytest.fixture(params=['flat', '27uc'])
+def session(request):
+    if request.param == 'flat':
+        return FlatFlight(flat(), hover=.28, ground=.03)
+    mission = SimpleNamespace(stage='out', yawFeed=None)
+    return WaypointFlight(SimpleNamespace(mission=mission, advance=lambda *_: None,
+                                          finish=lambda *_: (0., 0., 0., .25)))
+
+
+def sampleCycle(port, t, *, armed=True, offboard=True, landed=None):
+    data = Telemetry(t, np.eye(3), [], armed, offboard, landed)
+    down = dict(image_t=t, quality=200, dt=.02, rate_flu=[0., 0.], distance=.03)
+    return port.cycle(data, down)
+
+
+@pytest.mark.parametrize('fault', ['telemetry_stall', 'clock_reset', 'offboard_lost', 'unexpected_disarm'])
+def test_session_fault_latches(session, fault):
+    assert sampleCycle(session, 1., armed=False, offboard=False) is None
+    assert session.state == 'WAITING'
+    assert sampleCycle(session, 1.04) is not None
+    assert session.state == 'EXECUTING'
+    if fault in ('telemetry_stall', 'clock_reset'):
+        with pytest.raises(ValueError, match='interrupted'):
+            sampleCycle(session, 1.20 if fault == 'telemetry_stall' else 1.04)
+    else:
+        assert sampleCycle(session, 1.06, offboard=False, armed=fault == 'offboard_lost') is None
+    assert sampleCycle(session, 1.22) is None
+    assert (session.state, session.reason) == ('FAULT_LATCHED', fault)
+
+
+@pytest.mark.parametrize('landed', [True, False, None])
+def test_session_end_requires_ground_and_disarm(session, landed):
+    session.sessionLog = StringIO()
+    assert sampleCycle(session, 2.) is not None
+    if isinstance(session, FlatFlight):
+        session.runtime.index = len(session.runtime.frames)-1
+    else:
+        session.runtime.mission.stage = 'cut'
+    assert sampleCycle(session, 2.04, landed=True) is not None
+    assert session.state == 'WAIT_DISARM'
+    assert sampleCycle(session, 2.08, armed=False, offboard=False, landed=landed) is None
+    expected = ('COMPLETE', 'landed_disarmed') if landed else ('FAULT_LATCHED', 'landing_unconfirmed')
+    assert (session.state, session.reason) == expected
+    assert sampleCycle(session, 2.12) is None
+    events = [json.loads(row) for row in session.sessionLog.getvalue().splitlines()]
+    assert (events[-1]['state'], events[-1]['reason']) == expected
+
+
+def test_session_rejects_offboard_loss_while_armed_at_touch(session):
+    sampleCycle(session, 2.)
+    if isinstance(session, FlatFlight):
+        session.runtime.index = len(session.runtime.frames)-1
+    else:
+        session.runtime.mission.stage = 'cut'
+    sampleCycle(session, 2.04, landed=True)
+    assert sampleCycle(session, 2.08, offboard=False, landed=True) is None
+    assert sampleCycle(session, 2.12, armed=False, landed=True) is None
+    assert (session.state, session.reason) == ('FAULT_LATCHED', 'offboard_lost')
+
+
+def test_replay_interruption_is_terminal(tmp_path):
+    from onboard.rmuc2027_stream import replayFrames
+    source = tmp_path/'frames.jsonl'
+    source.write_text(''.join(json.dumps(measurement(t))+'\n' for t in (1., 1.04, 1.20)))
+    port = FlatFlight(flat(), hover=.28, ground=.03)
+    stream = FlightStream(port, profile(), tmp_path, StringIO())
+    with pytest.raises(ValueError, match='interrupted'), port.record(tmp_path):
+        replayFrames(stream, source)
+    assert stream.count == 2
+    assert stream.accept(measurement(1.08)) is None
+    assert json.loads((tmp_path/'session.jsonl').read_text().splitlines()[-1])['reason'] == 'telemetry_stall'
+
+
+def test_recovery_keeps_control_guard():
+    mission = SimpleNamespace(stage='brake', yawFeed=None)
+    port = WaypointFlight(SimpleNamespace(mission=mission, advance=lambda *_: None,
+                                          finish=lambda *_: (0., 0., 0., .25)))
+    for i, phase in enumerate(('brake', 'settle', 'probe', 'out')):
+        mission.stage = phase
+        assert sampleCycle(port, 1.+i*.04) is not None
+        assert port.state == ('EXECUTING' if phase == 'out' else 'RECOVERING')
+    mission.stage = 'brake'
+    sampleCycle(port, 1.16)
+    assert sampleCycle(port, 1.20, offboard=False) is None
+    assert sampleCycle(port, 1.24) is None
+    assert port.reason == 'offboard_lost'
+
+
 def outputProbe(flat=True):
     from onboard.rmuc2027_output import OutputGate
     controlPath = str(Path(__file__).resolve().parents[2]/"src/boom_birds_control")

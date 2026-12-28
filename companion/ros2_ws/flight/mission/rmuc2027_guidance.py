@@ -19,13 +19,15 @@ class BrakingMission(Mission):
         self.scanRetry = None
         self.viewJob = None
         self.viewOptions = None
+        self.pairedScan = None
         self.viewOffset = 0.
         self.scanSign = 1.
         self.scanYaw = self.homeYaw
         self.mode = fault_mode
         self.aided = True
         self.mapReadyAt = None
-        self.biasSince = None
+        self.biasSince = self.trimStamp = None
+        self.dockBias = np.zeros(2)
         self.dockTrim = False
 
     def outageAt(self, t):
@@ -53,6 +55,9 @@ class BrakingMission(Mission):
         # 冲击后相机随机体回摆，留出曝光、配准和连续三帧确认所需时间。
         if getattr(self, 'shockActive', False):
             return 1.35 if self.confirm else .95
+        if self.pairedScan is not None and self.pairedScan == self.scanAt:
+            # 允许一次配对修正后的新曝光进入确认窗口，重复配对不续期。
+            return 1.05
         return .68 if self.confirm else .51
 
     def refineHeading(self,t,nav):
@@ -62,9 +67,16 @@ class BrakingMission(Mission):
         if (t-nav.lastAlt>.12 or t-nav.lastFlow>.12 or np.linalg.norm(nav.vel)>.20):
             self.viewSince = t
             return
-        if abs(wrap(nav.yaw-self.scanYaw-self.sweep))>.09:
+        if self.confirm>=3 or abs(wrap(nav.yaw-self.scanYaw-self.sweep))>.09:
             self.viewSince = t
         elif self.confirm<3 and t-self.viewSince>self.viewDwell():
+            # 切角会清空计数。给刚通过的曝光留一个反馈周期，过期立即换角。
+            if (getattr(self,'waitForMap',False) and 0<self.confirm<3
+                    and not getattr(self,'shockActive',False)):
+                pending = getattr(self,'pendingFix',None)
+                if (pending is not None and nav.lastFix<pending and 0<=t-pending<=.24
+                        and 0<=t-nav.lastFix<.45):
+                    return
             if self.viewJob is not None:
                 if not self.viewJob.done():
                     return
@@ -77,6 +89,8 @@ class BrakingMission(Mission):
                 def cost(candidate):
                     sigma,offset = candidate
                     distance = abs(wrap(offset-self.viewOffset))
+                    if getattr(self,'waitForMap',False):
+                        return max(0.,sigma-.012)*180+distance
                     return max(0.,sigma-.018)*100+distance
                 best = min(self.viewOptions,key=cost)
                 self.viewOptions.remove(best)
@@ -91,10 +105,13 @@ class BrakingMission(Mission):
     def retryScan(self, t):
         # 重复搜索同一视角不能消除多解。继续沿原方向转动，仍要求独立第二视角。
         angle = abs(self.sweep)
-        if self.crossChecked or angle>=1.52:
+        # 静态航点可能在转到侧面后才拿到首解，继续转动以取得独立视角。
+        static = getattr(self,'waitForMap',False) and not getattr(self,'shockActive',False)
+        maximum = 2*np.pi-.45 if static else 1.56
+        if self.crossChecked or angle>=maximum-.04:
             return
         self.scanRetry = t,angle
-        self.extraSweep = min(1.56,angle+.32)
+        self.extraSweep = min(maximum,angle+(.49 if static else .32))
         self.status.append([t,'scan_retry',round(float(np.degrees(self.sweep)),1)])
 
     def step(self, t, nav, armed, offboard, rangeM):
@@ -122,7 +139,7 @@ class BrakingMission(Mission):
             if getattr(self,'shockActive',False) and self.resetAt is None:
                 return
             if (self.quietSince is not None and t-self.quietSince>=.22 and self.online
-                    and (not getattr(self,'coldStart',False) or
+                    and (not (getattr(self,'coldStart',False) or getattr(self,'waitForMap',False)) or
                          (self.mapReadyAt is not None and self.crossChecked and self.confirm>=3
                           and self.resetAt is not None and t-nav.lastFix<.21
                           and t-nav.lastFlow<.12 and t-nav.lastAlt<.12))):
@@ -193,15 +210,18 @@ class AttitudeMission(BrakingMission):
 
     def centerCorrection(self, t, nav, clearance):
         # 板边余量小。只在下降中段、下视标签连续可用且偏心未收敛时提高位置反馈。
-        if (self.stage!='descend' or not getattr(self,'crossing',False)
+        recovered = getattr(self,'waitForMap',False) and self.recovered
+        trim = getattr(self,'crossing',False) or recovered
+        if (self.stage!='descend' or not trim
                 or t-self.since<.40 or clearance<.12 or t-nav.lastTag>.10 or t-nav.lastAlt>.12):
-            self.biasSince = None
+            self.biasSince = self.trimStamp = None
+            self.dockBias[:] = 0.
             self.dockTrim = False
             return np.zeros(2)
         delta = self.home-nav.pos[:2]
         v = nav.vel[:2]
         if not self.dockTrim:
-            if np.linalg.norm(delta)<.022 or np.linalg.norm(v)>.06:
+            if np.linalg.norm(delta)<(.012 if recovered else .022) or np.linalg.norm(v)>.06:
                 self.biasSince = None
             elif self.biasSince is None:
                 self.biasSince = t
@@ -210,6 +230,12 @@ class AttitudeMission(BrakingMission):
                 self.status.append([t,'dock_trim',round(1000.*np.linalg.norm(delta),1)])
         if not self.dockTrim:
             return np.zeros(2)
+        if recovered:
+            # 静态航点回库时补偿持续偏心。失去标签、测距或进入回平区立即清零。
+            if self.trimStamp is not None and 0 < t-self.trimStamp <= .10:
+                self.dockBias = limit(self.dockBias+5.*(t-self.trimStamp)*delta,.14)
+            self.trimStamp = t
+            return limit(7.*delta-1.25*v+self.dockBias,.26)
         return limit(7.*delta-1.25*v,.16)
 
     def reference(self, t):

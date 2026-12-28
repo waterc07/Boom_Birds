@@ -497,6 +497,8 @@ Pi 正式入口统一为 `bash /home/gmaster/boombirds/current/run.sh --check-on
 
 落地输入缓存对相同时间戳、相同位姿/距离的重复样本不做更新，也不清空其他输入。相同时间戳内容变化、真正回跳及无效距离仍使缓存失效；重复样本不刷新新鲜度。任务状态 landing_input_detail 单独报告图像/测距时效与近地测距可选条件。fly 在尚未请求 START 且有新鲜接地/未解锁回读时发现参考已锁定，会退出并保留日志；已启动的任务不使用该退出路径，继续按原取消/接地流程处理。
 
+`/boom_birds/tag_task/status` 的 `flight_session` 给出共享会话的 `state`、`phase`、`reason`。原有 `session` 仍是任务标识。执行中丢失 Offboard 或飞控状态过期会闭锁本架次。平台接管后，完成判定读取同一任务、同一飞控启动周期的有效平台状态，要求 `landed_disarmed=true`。需要释放计算时还要确认 `release_verified`。
+
 任务诊断 `/boom_birds/tag_task/status` 平稳时最多 5 Hz；任务/阶段、输入闸门、障碍和 Tag 原因变化同周期发布。FSM 和控制输出仍按原周期运行。
 
 ### 快速准备候选

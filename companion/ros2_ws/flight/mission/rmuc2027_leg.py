@@ -269,7 +269,7 @@ class LegGuidance(GazeboMission):
                     heading = self.commandYaw + turn
                 self.commandYaw = heading
                 self.turnRate, self.lastTurn = 0., t
-                if (self.moving or getattr(self,'coldStart',False)) and self.stage=='probe':
+                if (self.moving or getattr(self,'coldStart',False) or getattr(self,'waitForMap',False)) and self.stage=='probe':
                     # 探测阶段仍需保持双视角基线。侧向取视差时限制横移速度。
                     return target, min(cap,.285 if self.crossing else .34), heading
                 if self.shockActive and self.stage == 'settle' and self.firstFrame is None:

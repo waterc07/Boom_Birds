@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 import numpy as np
 from .attitude_lifecycle import AttitudeLifecycle
+from .flight_session import FlightSession
 from .lifecycle import State, offboardObserved
 from boom_birds_control.attitude_control import wrap
 from boom_birds_control.px4_backend import MANUAL_FLIGHT_MODES
@@ -243,6 +244,7 @@ class TagFlightTask(AttitudeLifecycle):
         return now if self.motionClock is None else self.motionClock()
 
     def resetTask(self):
+        self.flightSession = FlightSession()
         from .task_avoidance import TaskAvoidance
         self.avoidance = TaskAvoidance(self.task,self.obstacleConfig)
         self.obstacleMissionFailed = self.reachedHome = False
@@ -451,7 +453,62 @@ class TagFlightTask(AttitudeLifecycle):
                 self._revoke("landing")
                 self.transition(State.LANDING, now)
 
+    def latch(self, now, reason, detail=None):
+        fault = {"manual_mode": "offboard_lost", "status_missing": "telemetry_stall",
+                 "final_land_status_missing": "telemetry_stall"}.get(reason, reason)
+        self.flightSession.fail(fault)
+        return super().latch(now, reason, detail)
+
+    def platformComplete(self, now, status, failure):
+        # 平台接管后导航状态停发，只接受平台本周期回读。闸门已检查来源、序号和时效。
+        session = self.flightSession
+        if failure:
+            session.fail(failure)
+        elif status.get("session") != self.session:
+            session.fail("session_changed")
+        elif type(status.get("fcu_epoch")) is not int or status["fcu_epoch"] >> 32 != self.boot_epoch:
+            session.fail("flight_controller_restart")
+        else:
+            session.lastStamp = now
+            session.taskPhase("PLATFORM_LANDING", waitingDisarm=True)
+            if status.get("landed_disarmed") is True:
+                session.observeControl(False, False, True, nativeLand=True)
+        return session.stopped
+
     def tick(self, now, observation):
+        session = self.flightSession
+        if session.stopped:
+            return []
+        if not math.isfinite(now) or (session.lastStamp is not None and now < session.lastStamp):
+            return self.latch(now, "clock_reset")
+        session.lastStamp = now
+        native = self.nativeLandStarted is not None
+        # 切入 Offboard 之前允许人工悬停预流。交接后沿用 PX4 完整模式名。
+        if session.active and observation.session == self.session and (
+                self.boot_epoch is None or observation.boot_epoch == self.boot_epoch):
+            if not observation.connected or not 0 <= observation.status_age <= self.config.status_timeout_s:
+                return self.latch(now, "final_land_status_missing" if native else "status_missing")
+            landing = self.state == State.LANDING
+            final = native and (self.nativeLandConfirmed or observation.mode_detail == "auto:land")
+            if landing and observation.landed == 1 and (final or self.handover):
+                session.taskPhase(self.phase, waitingDisarm=True)
+            session.observeControl(observation.armed, offboardObserved(observation),
+                                   observation.landed == 1, nativeLand=final)
+            if session.state == "FAULT_LATCHED":
+                return self.latch(now, "manual_mode" if session.reason == "offboard_lost"
+                                  else "landed_or_disarmed")
+            if session.state == "COMPLETE":
+                self.transition(State.COMPLETE, now, session.reason)
+                return ["cancel"]
+        actions = self._taskTick(now, observation)
+        if (self.flightStarted is not None and observation.armed and offboardObserved(observation)
+                and not session.stopped):
+            session.observeControl(True, True, observation.landed == 1)
+            session.taskPhase(self.phase, landing=self.state == State.LANDING,
+                              waitingDisarm=self.disarmRequested)
+        return actions
+
+    def _taskTick(self, now, observation):
         if (self.airborneLanding and self.state == State.HOLD_READY and self.flightStarted is None
                 and observation.connected and observation.session == self.session
                 and 0 <= observation.status_age <= self.config.status_timeout_s and offboardObserved(observation)):

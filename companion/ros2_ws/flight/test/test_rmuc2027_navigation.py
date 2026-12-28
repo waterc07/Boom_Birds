@@ -31,7 +31,7 @@ def runtime(m,n):
 
 
 def test_sensor_contract():
-    assert {f.name for f in fields(Telemetry)}=={'stamp','attitude','imu','armed','offboard'}
+    assert {f.name for f in fields(Telemetry)}=={'stamp','attitude','imu','armed','offboard','landed'}
     m,n=mission()
     m.dockZ+=.03
     with pytest.raises(ValueError,match='dock'):

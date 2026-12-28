@@ -318,18 +318,25 @@ class TagFlightNode(LifecycleNode):
                 and status.connected and status.sensors_ready and status.alignment_valid):
             p, v = status.control_position_world, status.control_velocity_world
             airborneTagReady = self.fsm.airborneTagReady(now, (p.x,p.y,p.z), (v.x,v.y,v.z))
-        key=(self.fsm.state,self.fsm.phase,self.fsm.stageIndex,self.fsm.reason,
+        session = self.fsm.flightSession
+        landed = bool(status is not None and status.landed_known and status.landed_state == 1
+                      and not status.armed and 0 <= now-self.controlReceived <= self.config.status_timeout_s)
+        if self.handover and self.platform_gate.requestSent:
+            landed = (session.state == "COMPLETE" and self.platform_gate.received is not None
+                      and 0 <= now-self.platform_gate.received <= self.platform_gate.timeout)
+        key=(self.fsm.state,self.fsm.phase,self.fsm.stageIndex,self.fsm.reason,session.state,
              self.fsm.landingInputsReady,obstacle.state,obstacle.reason,self.tracker.reason,airborneTagReady)
         if not self._taskDiagnosticThrottle.due(now,key):return
         self.pubTask.publish(String(data=json.dumps(dict(task=self.fsm.task["name"],
             state=self.fsm.state.value, phase=self.fsm.phase, stage=self.fsm.stageIndex,
+            flight_session=dict(state=session.state, phase=session.phase, reason=session.reason),
             reason=self.fsm.reason, tag_reason=self.tracker.reason,
             tag_input_reason=None if self.tracker.pending is None else self.tracker.pending.reason,
             route_reached=self.fsm.goal_reached and not self.fsm.obstacleMissionFailed,
-            complete=(self.fsm.state == State.COMPLETE and not self.fsm.obstacleMissionFailed
+            complete=(self.fsm.state == State.COMPLETE and session.state == "COMPLETE"
+                and not self.fsm.obstacleMissionFailed
                 and not (self.handover and self.platform_gate.failed)
-                and (not self.handover or (status is not None and status.landed_known
-                     and status.landed_state == 1 and not status.armed))),
+                and landed),
             obstacle_state=obstacle.state,obstacle_reason=obstacle.reason,
             nearest_obstacle_m=obstacle.nearest_m,
             obstacle_valid_coverage=obstacle.valid_coverage,
@@ -359,8 +366,7 @@ class TagFlightNode(LifecycleNode):
             handover_enabled=bool(self.handover),
             handover=(self.platform_gate.report() if self.handover else None),
             capture=dict(self.fsm.capture), landing_capture_samples=getattr(self.fsm,"landingCaptureSamples",0),
-            landed_disarmed=bool(status is not None and status.landed_known
-                and status.landed_state == 1 and not status.armed),
+            landed_disarmed=landed,
             session=self.fsm.session))))
 
 

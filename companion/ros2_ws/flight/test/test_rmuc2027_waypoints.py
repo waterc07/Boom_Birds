@@ -122,12 +122,14 @@ def test_fault_on_second_leg_requires_relock_and_resumes_same_destination():
     assert m.stage=='settle'
     tick(m,n,10.)
     m.online=True
-    m.resetAt=10.3
-    tick(m,n,10.3)
-    assert m.stage=='probe'
+    tick(m,n,10.25)
+    assert m.stage=='settle'
     n.yaw=YAW0+m.sweep
     m.crossChecked=True
     m.confirm=3
+    m.mapReadyAt=m.resetAt=10.3
+    tick(m,n,10.3)
+    assert m.stage=='probe'
     tick(m,n,11.2)
     assert m.stage=='probe'
     n.vioReady=True
@@ -141,6 +143,27 @@ def test_fault_on_second_leg_requires_relock_and_resumes_same_destination():
     tick(m,n,14.)
     assert m.index==2 and events(m,'wp_reached')==['1','2']
     assert events(m,'vio_off')==['']
+
+
+@pytest.mark.parametrize('bad',[None, 'map', 'velocity', 'stale', 'updates'])
+def test_tag_probe_requires_independent_velocity_without_moving_anchor(bad):
+    m,n = launch(plan())
+    m.beginLoss(6.,n,injected=False)
+    n.reset()
+    m.stage, m.crossChecked, m.confirm, m.resetAt = 'probe', True, 2 if bad=='map' else 3, 6.1
+    m.updateVioPolicy(n)
+    origin = n.pos.copy()
+    for i in range(4):
+        t = 6.2+i*.05
+        n.lastTag = n.lastFlow = n.lastAlt = t
+        n.lastFix = t-(.3 if bad=='stale' else .06)
+        state = dict(t=t,current=True,initialized=True,fresh=True,epoch=n.epoch,zupt=False,
+                     x=i*.004,y=0.,z=0.,qx=0.,qy=0.,qz=0.,qw=1.,vx=1. if bad=='velocity' else .08,
+                     vy=0.,vz=0.,updates=1 if bad=='updates' else i+1)
+        assert n.accept(t+.04,n.snapshot(t,np.eye(3)),state)
+    assert n.vioReady == (bad is None)
+    assert n.tagVelocityUpdates == (3 if bad is None else 0)
+    np.testing.assert_array_equal(n.pos,origin)
 
 
 def test_single_leg_return_can_start_after_sixty_seconds():
@@ -386,13 +409,13 @@ def test_rtl_waits_for_relocalization_without_resuming_interrupted_leg(tmp_path)
     tick(m, n, 10.)
     tick(m, n, 11.)
     m.online = True
-    m.resetAt = 11.3
-    tick(m, n, 11.3)
-    assert m.stage == 'probe'
     assert m.scanYaw == pytest.approx(0.)
     n.yaw = m.scanYaw+m.sweep
     m.crossChecked = True
     m.confirm = 3
+    m.mapReadyAt = m.resetAt = 11.3
+    tick(m, n, 11.3)
+    assert m.stage == 'probe'
     tick(m, n, 12.2)
     assert not events(m, 'rtl_start')
     n.vioReady = True
@@ -567,3 +590,22 @@ def test_return_scan_holds_until_clear(monkeypatch):
         if m.returning:
             break
     assert m.stage=='home' and events(m,'rtl_direct')
+
+
+@pytest.mark.parametrize('blocked', [None,'flow','alt','moving','map'])
+def test_probe_can_refresh_map_when_both_vio_and_registration_stop(blocked):
+    m,n = launch(plan())
+    m.stage,m.fault,m.since = 'probe',5.,8.
+    m.waitForMap=m.crossChecked=m.backtrack=True
+    m.mapReadyAt=None if blocked=='map' else 8.
+    m.resetAt,m.refineAt,m.viewSince,m.scanAt=8.,9.9,8.,8.
+    m.confirm=0
+    n.locked=n.vioReady=False
+    n.lastCoupled=n.lastFix=8.7
+    n.lastFlow=9.8 if blocked=='flow' else 10.
+    n.lastAlt=9.8 if blocked=='alt' else 10.
+    n.vel[:]=[.25 if blocked=='moving' else 0.,0.,0.]
+    n.yaw=m.activeHeading=m.scanYaw+m.sweep
+    m.step(10.,n,True,True,.58)
+    assert bool(events(m,'map_turn'))==(blocked is None)
+    assert not n.locked and m.stage=='probe' and m.confirm==0

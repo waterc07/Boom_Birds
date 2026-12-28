@@ -37,7 +37,7 @@ def main():
     profile = json.loads(args.profile.read_text(encoding='utf-8-sig'))
     args.out.mkdir(parents=True)
     with configuredFlight(package, profile, args.out, replay=bool(args.replay)) as port:
-        with (args.out/'candidates.jsonl').open('x') as log:
+        with (args.out/'candidates.jsonl').open('x') as log, port.record(args.out):
             stream = FlightStream(port, profile, args.out, log)
             if args.ros:
                 from onboard.rmuc2027_ros import listen

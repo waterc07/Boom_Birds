@@ -75,6 +75,25 @@ def clear(r):
     r.cold.clear(r,telemetry(2.),dict(distance=2.))
 
 
+@pytest.mark.parametrize('bad', [None,'gap','spike','flow','expired'])
+def test_blind_step_needs_consistent_fresh_returns(tmp_path,bad):
+    r = fixture(tmp_path)
+    clear(r)
+    n,c = r.nav,r.cold
+    n.vel[:] = 0.
+    for i,t in enumerate([2.04,2.08,2.20 if bad=='gap' else 2.12]):
+        n.lastFlow = t-(.2 if bad=='flow' else 0.)
+        if bad=='expired':
+            n.lastAlt = 1.
+        distance = 2.55 if i==1 and bad=='spike' else 2.4
+        floor = c.relativeFloor(t,n,np.eye(3),np.array([0.,0.,9.80665]),distance)
+        assert np.isfinite(floor) == (i==2 and bad is None)
+        n.processDown(t,dict(distance=distance,velocity_flu=None,tag=None),np.eye(3),
+                      np.array([0.,0.,9.80665]),relativeFloor=floor)
+    assert n.vel[2]==pytest.approx(0.)
+    assert (n.lastAlt==t)==(bad is None)
+
+
 def test_cold_clears_history_and_keeps_only_velocity(tmp_path):
     r=fixture(tmp_path)
     old=Future()
@@ -341,3 +360,96 @@ def test_depart_after_recovery_only_with_fresh_aids(block):
     n.lastFix=5.74 if block=='map' else 5.87
     n.lastVio=n.lastCoupled=5.4
     assert bool(m.canProbeDeparture(6.,n))==(block is None)
+
+
+@pytest.mark.parametrize('dx,reason', [(.04,'ok'),(.12,'view_disagreement')])
+def test_static_braking_view_conflict_never_shifts_prior_or_unlocks(tmp_path, dx, reason):
+    r = fixture(tmp_path)
+    m,n,mapper = r.mission,r.nav,r.mapper
+    m.stage,m.fault,m.scanYaw = 'settle',1.,0.
+    m.waitForMap,m.crossChecked,m.confirm = True,False,0
+    mapper.matched = mapper.movingCandidate = True
+    mapper.firstCorrection = np.array([-.13,.09,0.,0.])
+    mapper.pool = SimpleNamespace(submit=lambda *args: Future())
+    n.locked = False
+    prior = np.r_[n.pos,.8,0.,0.]
+    future = Future()
+    future.set_result(dict(ok=True,reason='ok',support=210,residual=.5,
+                           pose=prior+np.array([dx,0.,0.,0.,0.,0.])))
+    mapper.job = future,(2.,prior,None,n.shift.copy(),None),True,True,True,True
+    mapper.poll(2.05,m,n)
+    assert mapper.events[-1]['reason']==reason
+    np.testing.assert_array_equal(n.pos,prior[:3])
+    assert not n.locked and not m.confirm and n.verifiedPoseAt<0.
+    assert m.crossChecked == (reason=='ok')
+    if m.crossChecked:
+        assert mapper.events[-1]['proposal_only']
+        assert mapper.events[-1]['verification']=='flow_prior'
+
+
+@pytest.mark.parametrize('rms,applied', [(.86,False),(.54,True)])
+def test_static_resumed_leg_rejects_repeated_weak_edges(tmp_path,rms,applied):
+    r = fixture(tmp_path)
+    m,n,mapper = r.mission,r.nav,r.mapper
+    m.stage,m.waitForMap,m.fault,m.restored = 'out',True,1.,1.9
+    n.prev = n.ref = None
+    n.recoveredVio = n.locked = True
+    n.lastTag = 0.
+    start = n.pos.copy()
+    for t in (2.,2.1):
+        future = Future()
+        future.set_result(SimpleNamespace(ok=True,count=550,lines=23,markings=150,structure=400,
+                                          reason='ok',sigma=.02,residual=rms,update=np.array([0.,-.03,0.,0.])))
+        capture = (t,np.r_[n.pos,0.,0.,0.],None,n.shift.copy(),None)
+        mapper.job = future,capture,False,False,False,False
+        mapper.poll(t+.02,m,n)
+        assert mapper.events[-1]['valid']==applied
+    assert n.pos[1]-start[1]==pytest.approx(-.0276 if applied else 0.)
+
+
+@pytest.mark.parametrize('tagAtCapture,tagNow,anchored', [
+    (2.,2.04,True),(1.7,2.04,False),(2.,1.7,False),(2.1,2.04,False)])
+def test_tag_anchor_keeps_hover_position_during_registration(tmp_path,tagAtCapture,tagNow,anchored):
+    r = fixture(tmp_path)
+    m,n,mapper = r.mission,r.nav,r.mapper
+    m.stage,m.waitForMap,m.crossChecked,m.fault = 'settle',True,True,1.
+    m.confirm,m.activeHeading = 0,None
+    n.lastTag,n.prev,n.ref = tagNow,None,None
+    mapper.matched = mapper.movingCandidate = True
+    before = n.pos.copy()
+    capture = (2.,np.r_[before,0.,0.,0.],None,n.shift.copy(),tagAtCapture)
+    future = Future()
+    future.set_result(SimpleNamespace(ok=True,count=512,lines=20,markings=156,structure=356,
+                      reason='ok',sigma=.018,residual=.57,update=np.array([.03,0.,0.,.004])))
+    mapper.job = future,capture,False,False,True,True
+    mapper.poll(2.05,m,n)
+    assert m.confirm==1
+    assert n.pos[0]-before[0] == pytest.approx(0. if anchored else .018)
+    assert n.yawOffset == pytest.approx(.23+.60*.004)
+
+
+def test_static_scan_uses_remaining_turn_without_repeating_first_direction(tmp_path):
+    m = fixture(tmp_path).mission
+    m.waitForMap,m.crossChecked,m.scanSign = True,False,-1.
+    m.extraSweep = 2.8
+    m.retryScan(5.)
+    assert m.sweep == pytest.approx(-3.29)
+    for i in range(12):
+        m.retryScan(6.+i)
+    assert abs(m.sweep)==pytest.approx(2*np.pi-.45)
+    assert not m.crossChecked
+
+
+def test_expired_third_frame_breaks_confirmation_streak(tmp_path):
+    r=fixture(tmp_path)
+    m,n,mapper=r.mission,r.nav,r.mapper
+    m.stage,m.waitForMap,m.fault='settle',True,1.
+    m.pendingFix,m.confirm,m.crossChecked=30.494,2,True
+    n.lastAlt=n.lastFlow=30.75
+    n.locked=False
+    future=Future()
+    future.set_result(None)
+    mapper.job=future,(30.494,None,None,None,None),False,False,True,True
+    mapper.poll(30.75,m,n)
+    assert m.pendingFix is None and m.confirm==0
+    assert mapper.events[-1]['reason']=='expired' and not n.locked

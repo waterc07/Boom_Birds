@@ -52,7 +52,7 @@ class Vehicle:
         self.log = (self.folder/'telemetry.log').open('x', buffering=1)
         self.target = None
         self.armed = self.offboard = False
-        self.landed = None
+        self.landed = self.landedAt = None
         self.att = None
         self.truth0 = None
         self.sim = 0.
@@ -106,6 +106,11 @@ class Vehicle:
         self.link.set_attitude_target_send(int(self.sim*1000), self.target, 1, 7,
                                            q, 0., 0., 0., float(np.clip(thrust, 0., .78)))
 
+    def grounded(self, t):
+        if self.landedAt is None or not 0. <= t-self.landedAt <= 1.5:
+            return None
+        return self.landed == 1
+
     def states(self, limit=120.):
         started = time.monotonic()
         nextRequest = 0.
@@ -132,6 +137,7 @@ class Vehicle:
                     print(round(self.sim,4), msg, file=self.log)
                 if kind == 'EXTENDED_SYS_STATE':
                     self.landed = msg.landed_state
+                    self.landedAt = self.sim
                 if kind == 'ATTITUDE_QUATERNION':
                     self.att = WORLD @ Rotation.from_quat([msg.q2,msg.q3,msg.q4,msg.q1]).as_matrix() @ FLIP
                 if kind == 'HIGHRES_IMU':

@@ -253,8 +253,12 @@ class MovingMap:
         if (second and getattr(mission,'customBoxes',False) and mission.extraSweep>1.8
                 and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))>.32):
             return
-        if check and mission.scanRetry is not None and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))>.10:
-            return
+        if check and mission.scanRetry is not None:
+            # 静态搜索可在转向途中曝光，局部配准仍要等转到目标方向。
+            movingScan = (getattr(mission,'waitForMap',False) and not mission.crossChecked
+                          and not getattr(mission,'shockActive',False))
+            if abs(wrap(prior[3]-mission.scanYaw-mission.sweep))>(.24 if movingScan else .10):
+                return
         full = check and (not self.matched or second)
         if check and getattr(mission,'shockActive',False) and mission.firstFrame is None:
             if (mission.retreating or mission.stage != 'settle' or abs(wrap(prior[3]-mission.scanYaw)) > .15
@@ -288,6 +292,8 @@ class MovingMap:
                 future = self.pool.submit(self.legFix,gray,prior,wide)
             else:
                 future = self.pool.submit(self.edges.register,gray,prior,wide,rangeAided=t-nav.lastAlt<.12)
+        if check and not full and getattr(mission,'waitForMap',False):
+            mission.pendingFix = stamp
         self.job = future,capture,full,second,wide,check
 
     def poll(self, t, mission, nav):
@@ -297,6 +303,9 @@ class MovingMap:
         self.job = None
         stamp,prior,_,shift,_ = capture
         age = t-stamp
+        localCheck = check and not full and getattr(mission,'waitForMap',False)
+        if localCheck:
+            mission.pendingFix = None
         result = future.result()
         if (not 0<=age<=(1.85 if full else .24)
                 or (check and mission.stage not in BRIDGING)
@@ -305,9 +314,14 @@ class MovingMap:
                 or (check and (t-nav.lastFlow>.16 or t-nav.lastAlt>.16))):
             self.narrowNext = bool(check and wide and not full and age>.24
                                    and getattr(mission,'coldStart',False))
+            if localCheck:
+                mission.confirm = 0
             self.events.append(dict(t=t,stamp=stamp,stage='late',reason='expired'))
             return
         before = nav.pos[:2].copy()
+        # 机库上方已有下视定位。前视只校正航向，避免移动保持点后又被 Tag 拉回。
+        tagAnchor = (check and getattr(mission,'waitForMap',False) and not getattr(mission,'shockActive',False)
+                     and 0<=t-nav.lastTag<.12 and capture[4] is not None and 0<=stamp-capture[4]<.12)
         if full:
             self.events.append(dict(t=t,stamp=stamp,stage='search',reason=result['reason'],
                                second=second, support=int(result['support']),residual=result['residual']))
@@ -330,24 +344,45 @@ class MovingMap:
                 self.events[-1]['innovation'] = delta.tolist()
                 if second and self.movingCandidate and np.linalg.norm(delta[:2]) > .18:
                     self.events[-1]['reason'] = 'flow_disagreement'
+                    if getattr(mission,'waitForMap',False):
+                        mission.retryScan(t)
                     return
                 if not self.matched and self.movingCandidate:
                     self.firstCorrection = delta.copy()
+                verifyPrior = False
                 if second and self.firstCorrection is not None:
                     difference = delta-self.firstCorrection
                     self.consistentViews = bool(np.linalg.norm(difference[:2])<.06 and abs(wrap(difference[3]))<.02)
                     self.events[-1]['consistent_views'] = self.consistentViews
-                if second or not self.movingCandidate:
+                    if getattr(mission,'waitForMap',False) and not self.consistentViews:
+                        # 制动帧可能误匹配。次解贴近光流推算时保留原位姿，等局部连续配准。
+                        if np.linalg.norm(delta[:2])<.075 and abs(delta[3])<.02:
+                            # reason 保留检索器对独立视角的判定，位姿是否写入单独记录。
+                            self.events[-1].update(proposal_only=True, verification='flow_prior')
+                            verifyPrior = True
+                        else:
+                            self.events[-1]['reason'] = 'view_disagreement'
+                            mission.retryScan(t)
+                            return
+                if (second or not self.movingCandidate) and not verifyPrior:
+                    if tagAnchor:
+                        delta[:3] = 0.
                     nav.applyDelta(delta)
                 if not self.matched:
                     self.firstYaw = wrap(result['pose'][3])
                     mission.status.append([t,'first_view',str(stamp)])
                     # 首个解若出现在转弯中段，继续转动以保留第二个独立视角。
-                    mission.extraSweep = max(mission.extraSweep, min(2.23, mission.scanSign*wrap(self.firstYaw-mission.scanYaw)+.63))
+                    turn = mission.scanSign*wrap(self.firstYaw-mission.scanYaw)
+                    if getattr(mission,'waitForMap',False) and abs(mission.sweep)>np.pi:
+                        turn %= 2*np.pi
+                    cap = 2*np.pi if getattr(mission,'waitForMap',False) else 2.23
+                    mission.extraSweep = max(mission.extraSweep, min(cap,turn+.63))
                 self.matched = True
                 if second:
                     mission.crossChecked=True
-                    if getattr(mission, 'shockActive', False):
+                    if getattr(mission, 'shockActive', False) or getattr(mission,'waitForMap',False):
+                        if not verifyPrior:
+                            nav.verifiedPoseAt = t
                         from navigation.rmuc2027_cold_flight import rankViews
                         mission.activeHeading = mission.scanYaw+mission.sweep
                         mission.refineAt = mission.viewSince = t
@@ -359,6 +394,11 @@ class MovingMap:
             nav.fix = fix
             valid = validFix(fix)
             correction = None
+            resumed = (mission.stage in ('out','back_entry') and getattr(mission,'waitForMap',False)
+                       and nav.locked and nav.recoveredVio)
+            if resumed:
+                # 重锁后转弯时，连续弱配准的同向偏差会积累到下一航点。
+                valid = valid and relockEvidence(fix)
             if anchored and nav.locked and t-nav.lastAlt<.12 and t-nav.lastFlow<.12 and t-nav.lastTag>.20:
                 correction = self.deckDelta(stamp,board,shift,nav.shift)
             if anchored and (t-nav.lastTag<=.20 or (stamp-self.deckStamp<.30 and correction is None)):
@@ -372,12 +412,16 @@ class MovingMap:
             if check and self.movingCandidate and not mission.crossChecked:
                 valid = False
             confirming = check and mission.crossChecked and self.movingCandidate
-            if confirming and mission.stage=='settle' and getattr(mission,'activeHeading',None) is not None:
+            if (confirming and getattr(mission,'activeHeading',None) is not None
+                    and (mission.stage=='settle' or getattr(mission,'waitForMap',False))):
                 # 几何退化时不能反复把同一视角的偏差积分进光流坐标。
                 valid = (valid and stamp>=mission.scanAt
                          and abs(wrap(prior[3]-mission.scanYaw-mission.sweep))<.09)
-                paired = (valid and getattr(mission,'shockActive',False) and mission.mapReadyAt is None
+                paired = (valid and (mission.mapReadyAt is None or getattr(mission,'waitForMap',False))
                           and self.shockCorrection(stamp,fix,shift))
+                if (paired and getattr(mission,'waitForMap',False)
+                        and not getattr(mission,'coldStart',False) and mission.mapReadyAt is None):
+                    mission.pairedScan = mission.scanAt
                 valid = valid and (relockEvidence(fix) or paired)
             if correction is not None:
                 valid = True
@@ -385,7 +429,7 @@ class MovingMap:
             elif valid:
                 if confirming:
                     delta = self.confirmationDelta(fix.update,nav.shift-shift)
-                elif anchored:
+                elif anchored or resumed:
                     flowAided = nav.locked and t-nav.lastFlow<.12 and t-nav.lastAlt<.12
                     delta = self.edgeDelta(fix,nav.shift-shift,flowAided)
                 else:
@@ -393,6 +437,8 @@ class MovingMap:
             if valid:
                 if t-nav.lastAlt<.12:
                     delta[2] = 0.
+                if tagAnchor:
+                    delta[:3] = 0.
                 nav.applyDelta(delta)
                 nav.lastFix = stamp
                 nav.goodFix += 1

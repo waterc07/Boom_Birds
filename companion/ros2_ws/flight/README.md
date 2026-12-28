@@ -14,8 +14,18 @@ ros2 run boom_birds_bringup waypoint_flight --route route.json --profile measure
 ```
 
 - [标定 JSON](onboard/rmuc2027_profile.py) 的 terrain 为 flat 或 27uc，source 回放用 replay，ROS 用 surveyed。填写 hover、ground_m、front_flu_m、sensors_flu_m。空地 radar 含 team、source、face_center_m、inward_deg，须与航线一致。27UC 另需机位、雷达测绘文件 radar_survey、地图 survey_npz、边线 segments_npz、ToF 外参、EGO 构建目录及 OpenVINS 程序和配置。外部文件用绝对路径。仿真板位不能代替实测。
-- [ROS 输入](onboard/rmuc2027_ros.py) 使用 /mavros/state、/mavros/imu/data 和 /boom_birds 下的 imu、platform/range、flow_frd、front_rect。按 flow_frd 的 OpticalFlowRad 时间戳推进，FRD 积分角流与陀螺同窗。前视为校正后的 640×480 RGB8。27UC 另订阅 down_rect 与 tmf_slant_mm。回放字段见 [replayFrames](onboard/rmuc2027_stream.py)。
+- [ROS 输入](onboard/rmuc2027_ros.py) 使用 /mavros/state、/mavros/extended_state、/mavros/imu/data 和 /boom_birds 下的 imu、platform/range、flow_frd、front_rect。按 flow_frd 的 OpticalFlowRad 时间戳推进，FRD 积分角流与陀螺同窗。前视为校正后的 640×480 RGB8。27UC 另订阅 down_rect 与 tmf_slant_mm。回放字段见 [replayFrames](onboard/rmuc2027_stream.py)。
 - 检查 candidates.jsonl 和 radar.jsonl。未解锁或未进入 Offboard 时不生成控制候选。上述两条命令均不发布控制指令。传感器驱动、时间同步、机载 EGO 和 VIO 依赖尚未在 Pi 验证。故障注入和撞击任务限仿真。
+
+### 航点会话
+
+空地和 27UC 的 [FlightSession](navigation/rmuc2027_session.py) 每架次创建一次。查看输出目录的 `session.jsonl`，27UC 仿真在 `WP/` 下。各行记录变化时的 `state`、`phase`、`reason` 和最近接收的时间戳 `stamp`。`candidates.jsonl` 另保留原任务 `stage`。
+
+- `WAITING` 收到已解锁且处于 Offboard 的回读后进入 `EXECUTING`。27UC 制动、稳机和重定位期间为 `RECOVERING`，恢复条件由导航模块判断。
+- `LANDING` 后，空地检测到近地接触、27UC 进入 `cut` 时转 `WAIT_DISARM`。只有此时收到已接地且解除武装才进入 `COMPLETE`。ROS 和仿真使用 1.5 s 内的接地回读。离线帧加布尔字段 `landed`，旧录包缺此字段时仍可回放，在等待上锁阶段解除武装会报 `landing_unconfirmed`。
+- 遥测间隔超过 150 ms、时间戳不递增、执行中退出 Offboard、提前上锁或任务中止均进入 `FAULT_LATCHED`。两个终态都停止生成候选，后续数据恢复也不能重开本次会话。
+
+基础 Tag 通过 [flight_session.py](../src/boom_birds_bringup/boom_birds_bringup/flight_session.py) 引用同一实现。预流、任务阶段和平台交接由 Tag 节点管理，状态见 [Tag 任务诊断](../src/boom_birds_bringup/README.md)。Tag 使用自身的飞控状态时效和启动周期检查。
 
 ### MAVROS 姿态输出
 

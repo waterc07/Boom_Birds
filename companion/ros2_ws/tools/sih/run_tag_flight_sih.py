@@ -754,6 +754,10 @@ def main():
                 cancelFuture=client.call_async(cancelRequest);cancelSent=True
                 trace.write(json.dumps(dict(kind="cancel_request",now=time.monotonic()))+"\n")
             if armedSeen and not state.armed and state.landed_state==1:
+                # 后端先收到解锁位变化，任务还需等同一会话的控制状态和平台回执。
+                deadline = time.monotonic()+mission.fsm.config.status_timeout_s
+                while not mission.fsm.flightSession.stopped and time.monotonic()<deadline:
+                    pump()
                 for _ in range(15):pump()
                 break
             if mission.fsm.state.value=="FAULT_LATCHED" and not armedSeen:break
@@ -765,6 +769,7 @@ def main():
         final=control.backend.readVehicleState()
         report.update(final_state=asdict(final),phases=phases,armed_seen=armedSeen,
                       mission_state=mission.fsm.state.value,mission_reason=mission.fsm.reason,
+                      session_state=mission.fsm.flightSession.state,session_reason=mission.fsm.flightSession.reason,
                       detour_used=mission.fsm.avoidance.used,reached_home=mission.fsm.reachedHome,
                       mission_aborted=mission.fsm.obstacleMissionFailed or mission.fsm.avoidance.aborted,
                       fault_injected=injected,home_world=home.tolist(),board_world=board.tolist(),
@@ -836,6 +841,8 @@ def main():
         report["resolved_tag_frames"]=sum(row["landing_source"]=="resolved_tag" for row in rows)
         hr=report["handover_report"]
         success=args.scenario in SUCCESS_SCENARIOS
+        if success and report["session_state"]!="COMPLETE":
+            raise RuntimeError("session_not_complete:"+report["session_reason"])
         if args.scenario=="tag_border_loss":
             # 该场景只覆盖交接关闭时的 LK/PnP 末段续跟，不用于本轮交接验收。
             if handover:raise RuntimeError("tag_border_loss_requires_legacy_path")

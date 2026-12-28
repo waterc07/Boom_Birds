@@ -54,6 +54,8 @@ USB 同帧双目 → 统一采集 / 左右拆分 / 时间戳 / 标定
 MTF-02P 独立光流 / 测距 ───────────────────→ PX4
 ```
 
+空地、27UC 航点和基础 Tag 共用 [FlightSession](companion/ros2_ws/flight/README.md#航点会话) 判定控制权、故障闭锁和接地上锁。各任务保留自己的导航、着陆和传感器超时处理。
+
 无 EGO 的三项 AprilTag 基础验证使用独立入口，默认高度 0.8 m、basic 计算档、关闭平台速度交接：固定航点＋双目 VIO＋下视完整 Tag＋测距 → Pi 位置误差到速度导引 → MAVROS 速度目标 → PX4 速度/姿态/推力闭环；前视米制深度负责停车、单次绕行和回撤检查，不启动地图/EGO，VIO 全程保留；机体速度另经 MAVROS ODOMETRY 送入 PX4，仅作 EKF 速度融合。任务文件、输入与命令见 [bringup](companion/ros2_ws/src/boom_birds_bringup/README.md#独立-apriltag-飞行任务)。
 
 任务 1 另有经现场授权的 PX4 本地估计候选。该入口关闭前视 VIO 和深度，保留下视 Tag／局部特征和测距，支持地面 `fly` 与遥控起飞后的 `land` 交接。见 [任务 1 PX4 本地估计入口](companion/ros2_ws/src/boom_birds_bringup/README.md#任务-1-px4-本地估计入口)。

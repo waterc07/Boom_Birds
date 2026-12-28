@@ -1,4 +1,5 @@
 """仅运行本机实例 7 的 175 g 空地 SITL。使用带误差的合成角流、测距及 Gazebo 前视 RGB。"""
+from contextlib import ExitStack
 from pathlib import Path
 import json
 import math
@@ -35,7 +36,7 @@ def record(root, bgr, obs, found):
         cv2.imwrite(str(root/'detected.jpg'),bgr)
 
 
-def fly(root,plan,v,stream,pool):
+def fly(root,plan,v,stream,pool,stack):
     start=plan['start']
     target=plan['target']
     vision=FlatVision(plan,select('175g').front,pool,log=stream,
@@ -43,7 +44,7 @@ def fly(root,plan,v,stream,pool):
     prev=first=armed=None
     nextCmd=nextWrite=0.
     wall=time.monotonic()
-    log=(root/'frames.jsonl').open('x',buffering=1)
+    log=stack.enter_context((root/'frames.jsonl').open('x',buffering=1))
     for t,pos,r,vel in v.states(1800.):
         if prev is not None and t-prev<.019:
             continue
@@ -52,8 +53,6 @@ def fly(root,plan,v,stream,pool):
             previous=pos
         dt=t-prev if prev is not None else .02
         prev=t
-        if dt>.25:
-            raise RuntimeError('遥测超过 250 ms 未更新')
         if r[2,2]<.65:
             raise RuntimeError('姿态超限')
         slant=pos[2]/r[2,2]
@@ -62,6 +61,7 @@ def fly(root,plan,v,stream,pool):
         measured=v.errors.rates(rate)
         if t==first:
             port=FlatFlight(plan,hover=v.hover,ground=slant*v.att[2,2],vision=vision)
+            stack.enter_context(port.record(root))
             flight=port.runtime
             nav=flight.nav
         i,stage=int(flight.index),flight.stage
@@ -69,14 +69,14 @@ def fly(root,plan,v,stream,pool):
         if v.frontStream.queue:
             stamp,raw=v.frontStream.queue[-1]
             front=stamp,np.frombuffer(raw,'u1').reshape(480,640,3)
-        data=Telemetry(t,v.att,v.imu,v.armed,v.offboard)
+        data=Telemetry(t,v.att,v.imu,v.armed,v.offboard,v.grounded(t))
         down=dict(image_t=t,dt=dt,rate_flu=measured,distance=slant,quality=255)
         candidate=port.cycle(data,down,returning=(root/'return.request').exists(),front=front)
         longest=vision.longest
+        if port.state == 'FAULT_LATCHED':
+            raise RuntimeError(port.reason)
         if not v.armed:
-            if armed is not None:
-                if flight.touch is None:
-                    raise RuntimeError('提前上锁')
+            if port.state == 'COMPLETE':
                 err=math.dist(pos[:2],world(start)[:2])
                 row.update(stage='complete',t=round(t-armed,3),x=float(pos[0]),y=float(pos[1]),z=0.)
                 print(json.dumps(row),file=log)
@@ -126,7 +126,8 @@ def run(root):
         path.mkdir()
         status(root,'starting','等待 PX4 与 Gazebo 就绪')
         with vehicle(path,plan) as v,(root/'radar.jsonl').open('x') as stream,ThreadPoolExecutor(1) as pool:
-            fly(root,plan,v,stream,pool)
+            with ExitStack() as stack:
+                fly(root,plan,v,stream,pool,stack)
     finally:
         (lock/'owner').unlink(missing_ok=True)
         lock.rmdir()

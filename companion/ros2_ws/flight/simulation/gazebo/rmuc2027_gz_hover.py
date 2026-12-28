@@ -387,6 +387,7 @@ class GazeboVehicle(Vehicle):
                     self.command(512, 0)
                 if kind == 'EXTENDED_SYS_STATE':
                     self.landed = msg.landed_state
+                    self.landedAt = self.sim
                 if kind == 'ATTITUDE_QUATERNION':
                     self.attitude(msg)
                 if now >= nextRequest and not (self.att is not None and self.imu and self.landed):
