@@ -85,7 +85,7 @@ class FrontInput:
         image = np.frombuffer(pixels,'u1').reshape(480,640,3) if isinstance(pixels,bytes) else pixels
         return atExposure(self.history,stamp), image
 
-def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, radar=False):
+def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, radar=False, detector=None):
     gray = cv2.cvtColor(image,cv2.COLOR_RGB2GRAY) if image.ndim == 3 else image
     state = None
     if imu is not None:
@@ -99,6 +99,10 @@ def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, 
     if radar:
         from perception.rmuc2027_radar import detect
         result += (detect(gray,*capture[1][4:]),)
+    if detector is not None:
+        if not radar:
+            result += (None,)
+        result += (detector(image),)
     if path is None and not hasattr(front,'_trackOverlay') and getattr(front,'log',None) is None:
         return result
     from evaluation.rmuc2027_overlays import recordFrame
@@ -109,13 +113,14 @@ def processImage(front, image, capture, vio, imu, seed, writer=None, path=None, 
 class NavigationRuntime:
     def __init__(self, *, mission, nav, airframe, mapper, pool, front, vio, depth,
                  retry=True, guarded=True, checkAnchor=True, slopeMap=True, root=None,
-                 recorded=None, gap=None, cold=None, radar=None):
+                 recorded=None, gap=None, cold=None, radar=None, observer=None):
         self.mission, self.nav, self.airframe = mission, nav, airframe
         self.mapper, self.pool, self.front, self.vio = mapper, pool, front, vio
         self.depth, self.retry, self.slopeMap = depth, retry, slopeMap
         self.root, self.recorded, self.gap = root, recorded, gap
         self.cold = cold
         self.radar = radar
+        self.observer = observer
         self.shock = ShockRecovery() if hasattr(mission, "beginShock") else None
         self.launchPending = guarded
         self.nextImg = self.lastImg = 0.
@@ -230,16 +235,19 @@ class NavigationRuntime:
         if gap and gap.blocked:
             lost = True
         if self.pending and self.pending.done():
-            capture,gray,reply,*radarObs = self.pending.result()
+            capture,gray,reply,*extra = self.pending.result()
             self.pending = None
             self.trackCount = len((reply or {}).get('tracks', ()))
+            radarObs = extra[0] if extra else None
             if not dark and (mission.fault is None or capture[0]>mission.fault):
                 if reply and not lost and nav.accept(t,capture,reply):
                     state = reply
                 if not cold or cold.clearAt is None or (cold.verifiedAt is not None and capture[0]>=cold.verifiedAt):
                     if self.radar is not None and radarObs:
-                        self.radar.fuse(t,capture,radarObs[0],nav,mission.stage)
+                        self.radar.fuse(t,capture,radarObs,nav,mission.stage)
                     mapper.send(t,capture,gray,mission,nav)
+                    if self.observer is not None and not lost and len(extra) == 2:
+                        self.observer.receive(t, capture, extra[1])
         velocity = retryVelocity(t,nav,mission) if self.retry else None
         surveySeed = False
         if plan and 'observe' in plan:
@@ -310,9 +318,10 @@ class NavigationRuntime:
                     inertial = sampleImu(data.imu,stamp-.01 if seed else self.lastImg,stamp)
                     self.lastImg=stamp
                 path = self.root/f'front_{self.frame:04d}.jpg' if self.root is not None and self.frame%5==0 else None
+                detector = self.observer.detector() if self.observer is not None else None
                 if not cold or cold.ready():
                     self.pending = self.pool.submit(processImage,front,rgb,capture,
-                                                   vio,inertial,seed,self.recorded,path,self.radar is not None)
+                                                   vio,inertial,seed,self.recorded,path,self.radar is not None,detector)
         self.frontNs = time.monotonic_ns()
         if mission.stage == 'descend':
             # 接地前拒绝孤立的短回波。两帧测距和融合高度都应在机库板面附近。

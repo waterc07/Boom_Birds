@@ -118,3 +118,54 @@ def test_aircraft_task_snapshot():
     m.plan['points'][0]['x']=-3.
     assert route['points'][0]['x']==4.6
     assert route['fault']==0 and route['manual'] is False
+
+
+@pytest.mark.parametrize('sign', [-1., 1.])
+def test_ambiguous_second_view_rechecks_new_heading_only_once(sign):
+    m, n = mission()
+    m.stage, m.fault, m.stop, m.waitForMap = 'settle', 1., 1.8, True
+    m.firstFrame, m.scanYaw, m.scanSign = 1.3, 0., sign
+    mapper = MovingMap(None, None, [])
+    mapper.firstYaw, mapper.matched = 0., True
+    n.locked = False
+    before = m.sweep
+    for t in (3., 4.):
+        pending = Future()
+        capture = (t-.8, np.array([0., 0., 0., .46*sign, 0., 0.]), None, n.shift.copy(), None)
+        mapper.job = pending, capture, True, True, True, True
+        pending.set_result(dict(ok=False, reason='ambiguous', support=900, residual=.62))
+        n.lastAlt = n.lastFlow = t
+        n.yaw = before
+        mapper.poll(t, m, n)
+        assert not m.crossChecked and not n.locked and m.confirm == 0
+        if t == 3.:
+            assert m.status[-1][1] == 'scan_recheck' and m.sweep == before
+    assert m.status[-1][1] == 'scan_retry' and abs(m.sweep) > abs(before)
+
+
+@pytest.mark.parametrize('outage', [(False, False), (True, False), (True, True)])
+def test_async_observation_stays_with_exposure_or_is_discarded(outage):
+    from unittest.mock import Mock
+    m, n = mission()
+    r = runtime(m, n)
+    r.airframe.name = '340g'
+    r.pool = Mock()
+    r.observer = Mock()
+    r.radar = Mock()
+    r.mapper = Mock()
+    r.shock = None
+    n.processDown = Mock()
+    m.step = Mock()
+    m.stage = 'out'
+    capture = n.snapshot(1., np.eye(3))
+    r.pending = Future()
+    r.pending.set_result((capture, None, None, 'radar', ['observation']))
+    r.front.push(1.08, np.zeros((480, 640), np.uint8))
+    r.advance(Telemetry(1.08, np.eye(3), [[1.08, 0., 0., 0., 0., 0., 9.81]], True, True),
+              dict(image_t=1.08, distance=.8), outage=outage)
+    if outage[0]:
+        r.observer.receive.assert_not_called()
+    else:
+        r.observer.receive.assert_called_once_with(1.08, capture, ['observation'])
+        r.radar.fuse.assert_called_once_with(1.08, capture, 'radar', n, 'out')
+        assert r.pool.submit.call_args.args[3][0] == 1.08

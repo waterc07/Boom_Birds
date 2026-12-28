@@ -149,6 +149,7 @@ class MovingMap:
         self.begin = -10.
         self.narrowNext = False
         self.shockPair = None
+        self.recheckFault = None
 
     movingCandidate = False
     firstCorrection = None
@@ -327,8 +328,16 @@ class MovingMap:
                                second=second, support=int(result['support']),residual=result['residual']))
             mission.confirm = 0
             if not result['ok'] and result['reason']=='ambiguous':
-                # 首次候选有歧义时也要离开重复视角。若还在转向，先用剩余的视差。
-                if second or abs(wrap(prior[3]-mission.scanYaw-mission.sweep))<.16:
+                # 检索返回时机体可能已转过一个视角。每次断流最多用当前朝向补查一次。
+                target = mission.scanYaw + mission.sweep
+                if (second and mission.stage == 'settle' and getattr(mission, 'waitForMap', False)
+                        and not getattr(mission, 'shockActive', False) and self.recheckFault != mission.fault
+                        and abs(wrap(nav.yaw-prior[3])) >= .24
+                        and abs(wrap(nav.yaw-self.firstYaw)) >= .44
+                        and abs(wrap(nav.yaw-target)) <= .24):
+                    self.recheckFault = mission.fault
+                    mission.status.append([t, 'scan_recheck', str(stamp)])
+                elif second or abs(wrap(prior[3]-target))<.16:
                     mission.retryScan(t)
             if result['ok']:
                 # 将采集帧的残差叠加到当前推算位置，不覆盖刹车期间的位移。

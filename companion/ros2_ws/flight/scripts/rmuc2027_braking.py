@@ -201,6 +201,31 @@ def runFlight(args, plan=None):
             _run(args, airframe)
 
 
+class ArmorObserver:
+    """仿真前视适配器。异步结果只使用本帧曝光时的位姿。"""
+    def __init__(self, mission, lever):
+        self.mission = mission
+        self.lever = lever
+
+    def detector(self):
+        m = self.mission
+        if m.stage in ('out', 'attack') and not m.returning and m.rtlAt is None and m.fault is None:
+            return self.detect
+
+    def detect(self, image):
+        from evaluation.panel_view import detect
+        bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR if image.ndim == 3 else cv2.COLOR_GRAY2BGR)
+        return detect(bgr, self.mission.armor.side)
+
+    def receive(self, t, capture, detections):
+        from mission.rmuc2027_armor import ARMOR_FRESH
+        stamp, pose = capture[:2]
+        m = self.mission
+        if self.detector() is None or not 0 <= t-stamp <= ARMOR_FRESH:
+            return
+        m.observeArmor(stamp, detections, pose, self.lever)
+
+
 def _run(args, airframe, plan=None):
     speedLimit = 3. if args.gazebo_scene else 1.8
     if getattr(args,'mission',None) is not None:
@@ -386,13 +411,12 @@ def _run(args, airframe, plan=None):
                     vehicle = stack.enter_context(Vehicle(root,args.instance,1.))
             if gpu:
                 front = vehicle.frontStream
-            if plan is not None and getattr(mission, 'attack', False) and (root/'field.json').is_file():
-                mission.setArmorMotion(json.loads((root/'field.json').read_text()).get('motion'))
             source = front if gpu else FrontInput()
             runtime = NavigationRuntime(mission=mission,nav=nav,mapper=mapper,pool=pool,front=source,
                     airframe=airframe,vio=vio,depth=depth if plan else None,
                     retry=args.retry,guarded=args.guarded,checkAnchor=bool(plan and station),
-                    slopeMap=bool(gpu),root=root,recorded=recorded,gap=gap,cold=cold,radar=radar)
+                    slopeMap=bool(gpu),root=root,recorded=recorded,gap=gap,cold=cold,radar=radar,
+                    observer=ArmorObserver(mission,airframe.front) if getattr(mission,'attack',False) else None)
             flight = WaypointFlight(runtime) if plan else None
             if flight:
                 stack.enter_context(flight.record(root))

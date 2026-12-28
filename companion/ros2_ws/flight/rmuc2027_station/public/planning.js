@@ -325,7 +325,7 @@ export function planner({check,start,canStart,current,offline=false}){
         return;
       }
       const warning=(reply.warnings||[]).join(' ');
-      say(warning||(task.attack?'航线检查通过。观测结束后将后退并撞击所选装甲板。':'航线检查通过。观测结果不影响返航。'),!!warning);
+      say(warning||(task.attack?'航线检查通过。接近时持续检测装甲板，定位有效且导航就绪才进入跟踪。':'航线检查通过。观测结果不影响返航。'),!!warning);
       if(run&&!$('planner').hidden){
         if(!canStart())return say('当前无法启动，请稍后重试。',true);
         const exported=await start(task.plan,2*distance(task.plan.points),false,warning);

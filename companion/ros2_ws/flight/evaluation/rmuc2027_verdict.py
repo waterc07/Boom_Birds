@@ -114,38 +114,57 @@ def assess_attack(row, plan, phase, track, folder, out):
             raise ValueError
         start = phase.get('attack_runup') or phase.get('attack_start')
         if start is None:
-            raise ValueError
-        motion = json.loads((folder/'field.json').read_text()).get('motion')
-        side = enemySide(plan.get('team', 'blue'))
-        prev = None
-        for r in track:
-            t = float(r['t'])
-            if t < start:
+            note = 'not_started'
+        else:
+            motion = json.loads((folder/'field.json').read_text()).get('motion')
+            side = enemySide(plan.get('team', 'blue'))
+            prev = None
+            for r in track:
+                t = float(r['t'])
+                if t < start:
+                    prev = r
+                    continue
+                pos = np.array([float(r['tx']), float(r['ty']), float(r['tz'])])
+                for option in plates(kind, side, motion, t):
+                    d = float(np.linalg.norm(pos - option['center']))
+                    if best is None or d < best[0]:
+                        best = (d, t, option['label'])
+                    if d <= .15 and speed is None:
+                        if prev is not None:
+                            speed = float(np.linalg.norm([float(prev['tvx']), float(prev['tvy']), float(prev['tvz'])]))
+                        else:
+                            speed = 0.
+                        impact, plate = t, option['label']
+                        break
                 prev = r
-                continue
-            pos = np.array([float(r['tx']), float(r['ty']), float(r['tz'])])
-            for option in plates(kind, side, motion, t):
-                d = float(np.linalg.norm(pos - option['center']))
-                if best is None or d < best[0]:
-                    best = (d, t, option['label'])
-                if d <= .15 and speed is None:
-                    if prev is not None:
-                        speed = float(np.linalg.norm([float(prev['tvx']), float(prev['tvy']), float(prev['tvz'])]))
-                    else:
-                        speed = 0.
-                    impact, plate = t, option['label']
+                if speed is not None:
                     break
-            prev = r
-            if speed is not None:
-                break
-        note = 'no_impact' if speed is None else 'too_slow' if speed < 3. else 'ok'
+            note = 'no_impact' if speed is None else 'too_slow' if speed < 3. else 'ok'
     except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
         note = 'invalid_plan'
     ok = note == 'ok'
     row.update(attack_ok=int(ok), attack_speed_mps=None if speed is None else round(speed, 3),
                attack_impact_s=impact, attack_plate=plate, attack_note=note,
                attack_min_m=None if best is None else round(best[0], 4))
-    row['success'] = int(ok)
+    # 板面评分独立保留。会话闭锁或记录不全时不能把整架次改判为成功。
+    session = folder/'session.jsonl'
+    terminal = {}
+    if session.exists():
+        try:
+            for line in session.read_text().splitlines():
+                terminal = json.loads(line)
+                if not isinstance(terminal, dict):
+                    raise ValueError
+                if terminal.get('state') in ('FAULT_LATCHED', 'COMPLETE'):
+                    break
+        except (OSError, ValueError):
+            terminal = {}
+    row['session_state'] = terminal.get('state', 'unverified')
+    row['session_reason'] = terminal.get('reason', '')
+    row['success'] = int(ok and row['session_state'] == 'COMPLETE'
+                         and row['session_reason'] == 'landed_disarmed')
+    for prefix in ('', 'wall_'):
+        row[prefix+'success_30'] = int(bool(row['success'] and row.get(prefix+'pass_30')))
     (out/'attack.json').write_text(json.dumps(dict(ok=ok, note=note, speed_mps=speed,
         impact_s=impact, plate=plate, min_distance=best), ensure_ascii=False, indent=2, allow_nan=False))
 

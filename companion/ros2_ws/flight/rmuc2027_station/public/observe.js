@@ -65,10 +65,10 @@ export function observationState(flight,live,stage,finished){
     const ok=score.attack_ok;
     let detail;
     if(live){
-      detail=finished?'攻击结束':stage==='attack'?'加速撞击中':flight.state==='running'?'前往观测点':'准备攻击';
+      detail=stage==='abort'?'任务中止':finished?'攻击结束':stage==='attack'?'跟踪撞击中':flight.state==='running'?'前往观测点':'准备攻击';
     }else{
-      const passed=ok===1?true:ok===0?false:null;
-      detail=passed==null?'等待判读':passed?'撞击成功':'攻击未通过';
+      const passed=ok==null?null:ok===1&&score.success===1&&score.session_state==='COMPLETE';
+      detail=passed==null?'等待判读':passed?'整架次通过':ok===1?'板面达标，飞行未确认通过':'攻击未通过';
       if(Number.isFinite(score.attack_speed_mps))detail+=' · 撞击 '+score.attack_speed_mps.toFixed(2)+' m/s';
       if(Number.isFinite(score.attack_impact_s))detail+=' @ '+score.attack_impact_s.toFixed(2)+' s';
       if(ok===0&&score.attack_note==='too_slow')detail+=' · 低于 3 m/s';

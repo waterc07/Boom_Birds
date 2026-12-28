@@ -161,7 +161,7 @@
      <div class="inspectionHead"><h2 id="inspectionLabel"></h2><small>非接触 · 固定航线</small></div>
      <p>从己方 P01 起飞，前视单目实时识别对方装甲板。悬停 5.1 s，飞后逐帧核对前视光心到对方可见板面的三维距离是否连续 5 s 在 1 m 内。停留结束自动返回己方 P01，未检出也会返航。</p>
      <label id="attackControl"><input id="attackMode" type="checkbox"> 抵近后撞击装甲板（撞击速度至少 3 m/s）</label>
-     <p id="attackHelp" hidden>攻击模式先完成 5.1 s 观测，再沿视线后退留出加速段并直冲所选装甲板；只使用固定观测航线。真值板心进入 0.15 m 判命中，进入前最后一个真值样本须达到 3 m/s。</p>
+     <p id="attackHelp" hidden>攻击模式沿固定观测航线接近，前视持续检测装甲板；定位有效且导航就绪才进入跟踪。未定位则按原观测路线返航。真值板心进入 0.15 m 判命中，进入前最后一个真值样本须达到 3 m/s。</p>
      <ol id="inspectionPath" aria-label="观测航线"></ol>
      <button id="editSurvey" class="outline">编辑航线及障碍</button>
      <button id="appendSurvey" class="outline" hidden>接在手动草稿之后</button>

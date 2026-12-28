@@ -52,7 +52,7 @@ const editor=planner({
     dialogMode(true);
     if(mission.observe){
       set('runHeadline',sideName(mission.team)+' P01 → '+targetName(mission.observe,mission.team)+(mission.attack?'装甲板攻击':'观测'));
-      set('runText',(mission.manual?'沿途 '+mission.crossing.length+' 个箱体，TMF8829 含噪声和延迟。':'')+(mission.attack?'前视单目抵近识别装甲板。停留 5.1 s 后沿视线后退留出加速段，再直冲所选装甲板；撞击速度须至少 3 m/s。':'前视单目在飞行中识别装甲板。识别框仅供监看，飞机沿航线前往观测点，停留结束自动回 P01 降落。'));
+      set('runText',(mission.manual?'沿途 '+mission.crossing.length+' 个箱体，TMF8829 含噪声和延迟。':'')+(mission.attack?'接近时持续用前视单目检测装甲板，定位有效且导航就绪才进入跟踪。撞击速度须至少 3 m/s。':'前视单目在飞行中识别装甲板。识别框仅供监看，飞机沿航线前往观测点，停留结束自动回 P01 降落。'));
     }else set('runText',mission.manual?'自定义航线，'+mission.crossing.length+' 个箱体。TMF8829 含噪声和延迟。'+(closed?'按航点回库。':'到末点后沿原航线返航。'):mission.moving?(mission.crossing?'EGO-Planner · 三箱场景，TMF8829 含噪声和传输延迟。':'EGO-Planner · 旧版移动箱体。')+'经过第 2 点后直飞 P01 并降落，解锁至自动上锁计时。':closed?'按标注航线飞回 P01，末点对准并降落。':'到达末点后沿原航线返回 P01 并降落。');
     if(mission.radar_board===true)$('runText').textContent+=' 前视单目将使用'+sideName(mission.team)+'雷达双板辅助定位。';
     if(warning){

@@ -10,16 +10,13 @@ from mission.rmuc2027_leg import LegGuidance, STATIC_TURN
 from mission.rmuc2027_return_path import ReturnPath
 from mission.rmuc2027_waypoint_file import MAX_WP_SPEED, number, loadPlan
 from navigation.rmuc2027_track import wrap
-from mission.rmuc2027_armor import choosePlate, enemySide, plates
+from mission.rmuc2027_armor import ArmorTracker, enemySide
 
 
 YAW_TOLERANCE = math.radians(8.)
 # 飞后用真值复核 8°。到点判定给航向估计和残余角速度留余量。
 ARRIVAL_YAW = math.radians(6.)
 ATTACK_SPEED = MAX_WP_SPEED
-ATTACK_BACKOFF = 3.5
-ATTACK_BACKOFF_OUTPOST = 2.0
-ATTACK_RADIUS = .15
 ATTACK_TIMEOUT = 10.
 
 
@@ -32,14 +29,14 @@ class WaypointMission(ReturnPath, LegGuidance):
         self.plan = {k: plan[k] for k in ("name", "points", "gap", "fault", "team", "observe", "tmf_size", "attack")
                      if k in plan}
         self.attack = bool(plan.get('attack'))
-        self.attackMotion = None
-        self.attackPlate = None
-        self.attackStart = self.attackPrevious = None
-        self.attackPending = False
+        self.attackStart = None
+        self.attackPhase = None
+        self.attackLabel = None
+        self.armor = (ArmorTracker(plan.get('observe'), enemySide(plan.get('team', 'blue')))
+                      if self.attack else None)
         self.shockActive = False
         self.backoff = None
         self.retreating = False
-        self.attackBest = float('inf')
         self.tmfSize = plan.get("tmf_size", 32)
         self.moving = bool(plan.get('moving'))
         self.crossing = bool(plan.get('crossing'))
@@ -242,64 +239,51 @@ class WaypointMission(ReturnPath, LegGuidance):
             if time.monotonic()>=deadline:
                 return None
 
-    def setArmorMotion(self, motion):
-        self.attackMotion = motion
+    def observeArmor(self, t, detections, pose, lever):
+        """消耗前视检测：接近时锁定，进入攻击后继续用检测更新目标位置。"""
+        if self.armor is None or self.stage not in ('out', 'attack') or self.returning:
+            return None
+        locked = self.armor.locked
+        fix = self.armor.update(t, detections, pose, lever)
+        if fix is None:
+            return None
+        if self.armor.seen == 1:
+            self.record(t, 'armor_detect', fix['label'])
+        if self.armor.locked and not locked:
+            self.record(t, 'armor_locked', f"{fix['label']} {fix['range_m']:.2f} m")
+        return fix
 
     def attackTarget(self, t):
-        kind = self.plan.get('observe')
-        side = enemySide(self.plan.get('team', 'blue'))
-        if kind == 'base':
-            return plates('base', side, None, t)[0]
-        if kind != 'outpost' or self.attackPlate is None:
+        if self.armor is None or not self.armor.locked:
             return None
-        return plates('outpost', side, self.attackMotion, t)[self.attackPlate]
+        return self.armor.fix
 
     def beginAttack(self, t, nav):
-        # 基地从观测点后退 3.5 m；前哨先回到通过点，再用更长的直线接近旋转板。
-        fromVia = self.attackPending
-        self.attackPending = False
-        self.returning = False
-        self.attackStart = t
-        self.attackRunAt = None
-        self.attackPrevious = nav.pos.copy()
-        self.attackBest = float('inf')
-        self.departProbe = self.shortBridge = False
-        self.egoRef = self.egoAim = None
-        self.bypass = None
-        self.tofBrake = False
-        kind = self.plan.get('observe')
-        side = enemySide(self.plan.get('team', 'blue'))
-        if kind == 'outpost':
-            self.attackPlate, option = choosePlate('outpost', side, nav.pos,
-                                                   self.attackMotion, t)
-        elif kind == 'base':
-            self.attackPlate = 0
-            option = plates('base', side, None, t)[0]
-        else:
+        option = self.attackTarget(t)
+        if option is None:
             self.change(t, 'abort', 'attack_target_missing')
             return
+        self.returning = False
+        self.attackStart = t
+        self.attackPhase = 'track'
         self.attackLabel = option['label']
-        self.attackSpeed = 3.6 if kind == 'outpost' else ATTACK_SPEED
-        if kind == 'outpost' and fromVia:
-            self.attackBack = nav.pos.copy()
-            self.attackPhase = 'run'
-            self.attackRunAt = t
-            self.record(t, 'attack_runup', self.attackLabel)
-        else:
-            horizontal = option['center'][:2] - nav.pos[:2]
-            distance = float(np.linalg.norm(horizontal))
-            backoff = ATTACK_BACKOFF if kind == 'base' else ATTACK_BACKOFF_OUTPOST
-            self.attackBack = np.r_[nav.pos[:2] - horizontal / max(distance, 1e-9) * backoff,
-                                     nav.pos[2]]
-            self.attackPhase = 'back'
+        self.attackSpeed = 3.6 if self.plan.get('observe') == 'outpost' else ATTACK_SPEED
         self.speed = self.attackSpeed
         self.turning = False
         self.holdAngle = False
         self.course = None
+        self.departProbe = self.shortBridge = False
+        self.egoRef = self.egoAim = None
+        self.bypass = None
+        self.tofBrake = False
+        self.goal = option['center'][:2].copy()
+        self.targetZ = float(option['center'][2])
         self.change(t, 'attack', '')
         self.record(t, 'attack_start', self.attackLabel)
 
     def beginShock(self, t, nav, event):
+        if self.armor is not None:
+            self.armor.invalidate()
         if self.stage == 'attack':
             self.attackPhase = 'recover'
             if event == 'impact':
@@ -350,55 +334,33 @@ class WaypointMission(ReturnPath, LegGuidance):
         self.change(t, 'brake')
         self.record(t, 'relock_start')
 
+    @staticmethod
+    def observationReady(t, nav):
+        return (nav.locked and 0 <= t-nav.lastVio <= .25
+                and 0 <= t-nav.lastFlow <= .42 and 0 <= t-nav.lastAlt <= .65)
+
     def attackStep(self, t, nav):
+        if self.rtlAt is not None or self.fault is not None or not self.observationReady(t, nav):
+            self.change(t, 'abort', 'observation_interrupted')
+            return
         option = self.attackTarget(t)
         if option is None:
             self.change(t, 'abort', 'attack_target_missing')
             return
-        center = option['center']
-        if self.attackPhase == 'back':
-            self.goal = self.attackBack[:2].copy()
-            self.targetZ = float(self.attackBack[2])
-            if (np.linalg.norm(nav.pos - self.attackBack) <= .12
-                    and np.linalg.norm(nav.vel) <= .18):
-                self.attackPhase = 'run'
-                self.attackRunAt = t
-                self.attackPrevious = nav.pos.copy()
-                self.attackBest = float('inf')
-                self.record(t, 'attack_runup', self.attackLabel)
-                return
-            if t - self.attackStart > ATTACK_TIMEOUT:
-                self.change(t, 'abort', 'attack_timeout')
-            return
-        span = nav.pos - self.attackPrevious
-        denom = float(span @ span)
-        u = 0. if denom < 1e-12 else float(np.clip((center - self.attackPrevious) @ span / denom, 0., 1.))
-        closest = float(np.linalg.norm(self.attackPrevious + u * span - center))
-        self.attackBest = min(self.attackBest, closest)
+        center = np.asarray(option['center'], dtype=float)
         self.goal = center[:2].copy()
         self.targetZ = float(center[2])
-        self.attackPrevious = nav.pos.copy()
-        if self.attackRunAt is None or t - self.attackRunAt > ATTACK_TIMEOUT:
+        if t - self.attackStart > ATTACK_TIMEOUT:
             self.change(t, 'abort', 'attack_timeout')
 
     def attackControl(self, t, nav, *, up):
         option = self.attackTarget(t)
         if option is None:
             return 0., 0., self.homeYaw, 0.
-        center = option['center']
-        if self.plan.get('observe') == 'outpost' and self.attackPhase == 'run':
-            # 旋转前哨不能追当前板心；按飞行时间迭代预测拦截点。
-            for _ in range(3):
-                guess = self.attackTarget(t + float(np.linalg.norm(center - nav.pos)) / self.attackSpeed)
-                if guess is None:
-                    break
-                center = guess['center']
+        center = np.asarray(option['center'], dtype=float)
         delta = center - nav.pos
         distance = float(np.linalg.norm(delta))
         heading = self.slewYaw(t, math.atan2(delta[1], delta[0]))
-        if self.attackPhase == 'back':
-            return self.controller.track(t, nav, None, self.attackBack, heading, None, 'out',
-                                         self.dockZ, mission=self, cap=1.5, up=up)
         feed = delta / max(distance, 1e-9) * self.attackSpeed
         attitude = np.array([[math.cos(nav.yaw), -math.sin(nav.yaw), 0.],
                              [math.sin(nav.yaw), math.cos(nav.yaw), 0.],
@@ -411,6 +373,8 @@ class WaypointMission(ReturnPath, LegGuidance):
         print(f'{t:.3f} {event} {detail}', flush=True)
 
     def beginLoss(self, t, nav, *, injected):
+        if self.armor is not None:
+            self.armor.invalidate()
         self.fault = t
         self.injected = injected
         self.waitForMap = not self.moving and not self.customBoxes
@@ -492,7 +456,7 @@ class WaypointMission(ReturnPath, LegGuidance):
         if self.tofBrake or self.bypass is not None:
             self.inside = None
             return
-        if (self.returning and not self.attackPending and self.surveyThrough and self.index==0 and self.rtlAt is None
+        if (self.returning and self.surveyThrough and self.index==0 and self.rtlAt is None
                 and (self.surveyGap is None or self.surveyGap.relocked is not None)
                 and nav.vioReady and t-nav.lastCoupled<.20
                 and abs(nav.pos[2]-self.dockHeight)<.055 and t-nav.lastAlt<.12 and nav.locked
@@ -517,9 +481,6 @@ class WaypointMission(ReturnPath, LegGuidance):
             return
         if self.returning:
             self.record(t, 'wp_pass', str(self.index+1))
-            if self.attackPending and self.index == 0:
-                self.beginAttack(t, nav)
-                return
             self.leg(t, self.index-1)
             return
         if active:
@@ -530,16 +491,6 @@ class WaypointMission(ReturnPath, LegGuidance):
         if t-self.inside < self.points[self.index]["hold"] or self.waitSurveyReset(t):
             return
         self.record(t, 'wp_reached', str(self.index+1))
-        if self.attack and self.index+1 == len(self.points):
-            if self.plan.get('observe') == 'outpost':
-                # 前哨会旋转，直线后退 2 m 不够 3 m/s，也留不足追踪时间；沿已验证航线回到通过点再加速。
-                self.attackPending = True
-                self.returning = True
-                self.record(t, 'wp_return')
-                self.leg(t, self.index - 1)
-            else:
-                self.beginAttack(t, nav)
-            return
         if self.index+1 < len(self.points):
             self.leg(t, self.index+1)
         elif np.linalg.norm(self.goal-self.home) <= .01:
@@ -560,6 +511,12 @@ class WaypointMission(ReturnPath, LegGuidance):
         self.aligned = abs(wrap(nav.yaw-self.homeYaw)) <= YAW_TOLERANCE
         if self.deadline is not None and t>self.deadline and self.stage!='cut':
             self.change(t, 'abort', 'mission_timeout')
+            return
+        if (self.stage == 'out' and self.attack and not self.returning and self.rtlAt is None
+                and armed and offboard and self.fault is None and self.attackTarget(t) is not None
+                and self.armor.fresh(t)
+                and self.observationReady(t, nav) and t - self.since <= self.leg_limit):
+            self.beginAttack(t, nav)
             return
         if self.stage == 'attack':
             if not armed or not offboard:
