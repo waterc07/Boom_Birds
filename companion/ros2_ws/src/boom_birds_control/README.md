@@ -1,5 +1,7 @@
 # 控制、会话与平台降落
 
+> **迁移期说明（2026-12-29，D-108）**：本模块的旧 Python 实现保留为迁移基线；上位机 C++20 重写目标在 [onboard/](../../../../onboard/README.md)（当前 PARTIAL，速度控制主线/TMF/会话/自研仿真回放/下视 Tag 等子集已迁，详见 [交付说明](../../../../docs/REFACTOR_DELIVERY.md) 与 [迁移映射](../../../../onboard/docs/MIGRATION.md)）。本轮未切换正式部署、未删除旧代码。
+
 ## 快速了解内部架构
 
 本包承接任务或规划请求，处理控制会话、反馈与飞控接口。`boom_birds_control/` 中，`control_protocol.py` 定义会话协议，`px4_interface_node.py` 组织控制出口，`mavros_backend.py` 对接 MAVROS，`attitude_control.py` 与 `velocity_guidance.py` 实现控制计算；`platform_*` 负责平台降落相关引导和执行。`config/` 为配置，`test/` 为回归测试。

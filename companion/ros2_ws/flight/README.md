@@ -1,5 +1,7 @@
 # 27UC、空地与机载航点入口
 
+> **迁移期说明（2026-12-29，D-108）**：本目录是旧 Python 机载入口（迁移基线，保留）。C++20 重写目标在 [onboard/](../../../onboard/README.md)，当前只完成速度控制主线/TMF/会话/自研仿真回放/下视 Tag 子集，**未切换部署、未删除本目录**；进度与开放项见 [交付说明](../../../docs/REFACTOR_DELIVERY.md) 与 [迁移映射](../../../onboard/docs/MIGRATION.md)。
+
 从仓库根目录执行 `bash companion/ros2_ws/flight/rmuc2027_station/station.sh check` 检查网页服务。启动和复飞命令见[上位机说明](rmuc2027_station/README.md)。
 
 ## 机载航点计算

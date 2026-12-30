@@ -1,5 +1,7 @@
 # 双目深度运行库
 
+> **迁移期说明（2026-12-29，D-108）**：本模块的旧 Python 实现保留为迁移基线；上位机 C++20 重写目标在 [onboard/](../../../../onboard/README.md)（当前 PARTIAL，速度控制主线/TMF/会话/自研仿真回放/下视 Tag 等子集已迁，详见 [交付说明](../../../../docs/REFACTOR_DELIVERY.md) 与 [迁移映射](../../../../onboard/docs/MIGRATION.md)）。本轮未切换正式部署、未删除旧代码。
+
 ## 快速了解内部架构
 
 `stereo_depth/` 是 Python 算法层：`core.py` 组织标定、校正、匹配与重建，`orientation.py` 处理图像方向和相机矩阵，`experiments.py` 组织替代匹配器；`native.py` 通过 ctypes 连接 C++。`native/kernels.cpp` 提供可选计算内核，`native/elas_wrapper.cpp` 封装外部 ELAS，后者需要单独提供源码。`calibration/` 保存默认标定，`test/` 保存回归测试。

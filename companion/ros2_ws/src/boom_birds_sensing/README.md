@@ -1,5 +1,7 @@
 # 感知包
 
+> **迁移期说明（2026-12-29，D-108）**：本模块的旧 Python 实现保留为迁移基线；上位机 C++20 重写目标在 [onboard/](../../../../onboard/README.md)（当前 PARTIAL，速度控制主线/TMF/会话/自研仿真回放/下视 Tag 等子集已迁，详见 [交付说明](../../../../docs/REFACTOR_DELIVERY.md) 与 [迁移映射](../../../../onboard/docs/MIGRATION.md)）。本轮未切换正式部署、未删除旧代码。
+
 ## 快速了解内部架构
 
 本包将相机、飞控 IMU 和 VIO 数据适配为项目使用的 ROS 接口。`boom_birds_sensing/` 包含采集、时间戳、深度发布、位姿适配和下视平台观测；`cpp/` 包含原生辅助实现，`config/` 保存感知配置，`test/` 保存测试。

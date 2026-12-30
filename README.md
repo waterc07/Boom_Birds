@@ -4,11 +4,22 @@ RoboMaster 2027 微型智能无人机预研。导航选型已确定；定位、�
 
 进度见 [STATUS](docs/STATUS.md)，操作见各模块 README，协作规则见 [AGENTS.md](AGENTS.md)。
 
+## C++ 重构栈（2026-12-30，迁移中）
+
+上位机 C++20 工程见 [onboard/](onboard/README.md)。实现放 `src/`，头文件放 `inc/`。新栈使用 TMF8829 前向深度和速度控制。旧 Python/ROS 入口与正式部署保持原状。当前实现、默认入口与验收分别见[状态表](docs/STATUS.md#实现默认入口部署与验收)。
+
+- 功能迁移矩阵（功能/旧实现/新实现/入口/测试/状态）：[docs/FUNCTIONAL_MIGRATION_MATRIX.md](docs/FUNCTIONAL_MIGRATION_MATRIX.md)
+- 交付说明（基线/迁移状态/验证证据/已知问题/Codex 入口）：[docs/REFACTOR_DELIVERY.md](docs/REFACTOR_DELIVERY.md)
+- 验证记录：[onboard/docs/VERIFICATION.md](onboard/docs/VERIFICATION.md) · 迁移映射：[onboard/docs/MIGRATION.md](onboard/docs/MIGRATION.md) · 架构：[onboard/docs/ARCHITECTURE.md](onboard/docs/ARCHITECTURE.md)
+- 历史独立审查（round1–8，按用户纠偏已停止继续轮次审查；保留发现与复现）：批次目录 `/home/waterc/workspace/Boom_Birds-local/refactor-20261229-01/review/`（含 `round3-architecture-review.md`、`round4-architecture-review.md`、`round5-architecture-review.md`、`round6-architecture-review.md`、`round7-architecture-review.md`、`round8-architecture-review.md`）；F-04 真实 ROS 软件链路（MAVROS `local_position/velocity_local` → NED 环回、`real_hardware` 缺失估计短时保持/连续缺失≥3 s 闭锁）见 [交付说明](docs/REFACTOR_DELIVERY.md#3-实际架构与实现)，目标级真值隔离（`bb_core_sim` / vision OFF 独立验证）与 TSan 全量见 [交付说明](docs/REFACTOR_DELIVERY.md#5-验证结果摘要完整命令环境证据见-onboarddocsverificationmd)；路线决策见 [D-108](docs/DECISIONS.md#d-108上位机-c20-重构与速度控制主线批次-refactor-20261229-01)。
+- 旧架构、旧入口、旧需求/验收状态保留在下方与 docs/ 中，D-108 不改变历史实机验收结论。
+
 ## 文档入口
 
 | 需要查什么 | 文档 |
 | --- | --- |
 | 当前完成项、阻塞、标定选择与下一步 | [STATUS](docs/STATUS.md) |
+| C++ 重构交付、验证与迁移（2026-12-30） | [交付说明](docs/REFACTOR_DELIVERY.md) · [验证](onboard/docs/VERIFICATION.md) · [迁移映射](onboard/docs/MIGRATION.md) · [决策 D-108](docs/DECISIONS.md#d-108上位机-c20-重构与速度控制主线批次-refactor-20261229-01) |
 | 27UC、空地、机载航点与任务包 | [flight 模块入口](companion/ros2_ws/flight/README.md) · [上位机](companion/ros2_ws/flight/rmuc2027_station/README.md) |
 | 环境、构建、部署、子模块 | [ROS 工作空间](companion/ros2_ws/README.md) |
 | 双目运行库、相机标定、预览与性能回放 | [运行库](companion/ros2_ws/src/stereo_depth/README.md) / [标定](companion/ros2_ws/tools/camera_calibration/README.md) / [预览](companion/ros2_ws/tools/depth_preview/README.md) / [回放](companion/ros2_ws/tools/depth_benchmark/README.md) |
@@ -62,7 +73,7 @@ MTF-02P 独立光流 / 测距 ────────────────�
 
 深度另有按完整执行包络裁剪的显式候选，VIO 保留全画面；参数与全幅回退条件见[执行需求裁剪](companion/ros2_ws/src/boom_birds_sensing/README.md#执行需求深度裁剪)。VIO 稀疏点尚未接入占据地图。
 
-图示为当前开发架构；验收与部署状态见 STATUS。Ubuntu 24.04 / ROS 2 Jazzy 为开发基线，硬件保持 Pi 5 与现有相机。双目 VIO 与双目深度共用图像，分别估计位姿和稠密深度；全链算力与定位质量仍待验收。正式 launch 默认值尚未切换，配置区别见[实机入口](companion/ros2_ws/src/boom_birds_bringup/README.md#双目-vio-与启动配置)。
+上图为原 ROS 双目路线。C++ 重构栈见[运行时与数据流](onboard/docs/ARCHITECTURE.md)，验收与部署状态见 STATUS。Ubuntu 24.04 / ROS 2 Jazzy 为开发基线，硬件保持 Pi 5 与现有相机。双目 VIO 与双目深度共用图像，分别估计位姿和稠密深度；全链算力与定位质量仍待验收。正式 launch 默认值尚未切换，配置区别见[实机入口](companion/ros2_ws/src/boom_birds_bringup/README.md#双目-vio-与启动配置)。
 
 - VIO 使用图像与飞控加速度/角速度，不能用稠密深度或飞控融合姿态代替输入。IMU 来源已确定为飞控；消息接口与时间门控已实现，已有受限真机短测；正式导航负载、标定候选和真实 VIO 的验收状态见 STATUS。
 - 完整导航保留 Companion 位置/速度闭环 → MAVROS 姿态＋推力 → PX4 姿态/角速度闭环；旧 PX4 位置 setpoint 路线保留。该路线以 VIO 世界系定位，解锁前冻结与 PX4 姿态参考的水平旋转，不要求两套位置原点一致，也不回传外部视觉。物理端口、真实标定、机体参数与 PX4 独立安全接管仍待实机验收。见 [接入与验证入口](companion/ros2_ws/src/boom_birds_bringup/README.md)。
@@ -93,11 +104,11 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 | ESC 协议 | CURRENT BASELINE | DShot600 |
 | 安全定位 | LOCKED | 已购入 MTF-02P 光流测距一体传感器，直接输入 PX4，不依赖 Companion |
 | Companion | CURRENT BASELINE | Pi 5；硬件固定，全链负载待验收 |
-| 当前双目深度输入 | CURRENT BASELINE | USB 免驱、硬件同帧左右拼接；具体模式、转正方向与标定见双目模块 README；型号、快门与距离精度待验证 |
+| 旧 ROS 双目深度输入 | 旧入口 | USB 免驱、硬件同帧左右拼接；具体模式、转正方向与标定见双目模块 README；型号、快门与距离精度待验证 |
 | 前视相机 | CANDIDATE | 彩色全局快门，约 0.5–1 MP+、60–120+ FPS、MIPI CSI |
 | 下视相机 | CANDIDATE | 现有 IMX219 用于下视标定与平台验证；单色全局快门为候选要求，未完成选型；下视不替代双目 + 飞控 IMU 主定位 |
 | 主定位 | CURRENT BASELINE | OpenVINS；输入同帧左右目图像与飞控 IMU，输出位置、姿态、速度；尚未集成验收 |
-| 路径规划与避障 | CURRENT BASELINE | 自算双目深度 + 里程计建图，使用个人 fork https://github.com/waterc07/ego-planner-swarm；精确版本由母仓库 gitlink 固定，维护分支为 `boombirds-jazzy`；子模块更新约定见 [ROS 工作空间](companion/ros2_ws/README.md#子模块)；补丁索引见 [EGO fork 补丁索引](docs/EGO_FORK_PATCHES.md)；设备验证范围见 STATUS |
+| 路径规划与避障 | 迁移中 | C++ 仿真与回放使用 TMF8829 回波，可选 EGO A* 局部水平绕行。原 ROS 双目路线使用双目深度与里程计建图。个人 fork https://github.com/waterc07/ego-planner-swarm；精确版本由母仓库 gitlink 固定，维护分支为 `boombirds-jazzy`；子模块更新约定见 [ROS 工作空间](companion/ros2_ws/README.md#子模块)；补丁索引见 [EGO fork 补丁索引](docs/EGO_FORK_PATCHES.md)；设备验证范围见 STATUS |
 | 补充避障传感器 | CANDIDATE | 8×8 multi-zone ToF 类传感器，不替代双目建图与规划主线 |
 | 最终能源 | TBD | 高概率超级电容 + 独立电容管理模块 |
 | 撞击/拦截结构 | CANDIDATE | 必须覆盖直接撞击与主动迎击能力方向；具体判定、载荷路径和实现待细则与实测 |
@@ -130,7 +141,8 @@ RMUC2027 仿真与机载代码一同集成到 main，使用独立启动入口和
 
 | 位置 | 内容与边界 |
 | --- | --- |
-| `.build/ros2/{build,install,log}` | 当前 ROS 2 主构建、安装和日志，Git 忽略 |
+| `.build/ros2/{build,install,log}` | 当前旧栈 ROS 2 主构建、安装和日志，Git 忽略 |
+| `/home/waterc/workspace/Boom_Birds-local/refactor-20261229-01/` | C++ 重构批次：审计 audit/、独立审查 review/、验证证据 evidence/、构建/安装树（未提交；不属于运行路径） |
 | `.build/cyclone/` | WSL 本机 Jazzy Cyclone DDS 依赖，系统已安装时优先使用系统包 |
 | `~/workspace/Boom_Birds-local/bb_build/` | 独立 runtime 与 Gazebo 构建、SIH 证据及历史验证批次 |
 | /home/waterc/workspace/Boom_Birds-local/bb_data/ | 已回收 bag、配置、分析与部署证据；保留原路径和校验信息 |

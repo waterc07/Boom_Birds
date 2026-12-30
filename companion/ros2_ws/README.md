@@ -2,6 +2,8 @@
 
 开发环境：Ubuntu 24.04 / ROS 2 Jazzy。项目根目录： `/home/waterc/workspace/Boom_Birds`。
 
+> **迁移期说明（2026-12-29，D-108）**：上位机 C++20 重构工程位于仓库根 [onboard/](../../onboard/README.md)，与旧 Python/ROS 入口并行开发；本轮**未切换正式部署、未删除旧代码**，旧栈仍为旧入口与既有 ROS 组件的基线。C++ 迁移进度/验证/已知问题见 [REFACTOR_DELIVERY](../../docs/REFACTOR_DELIVERY.md)、[VERIFICATION](../../onboard/docs/VERIFICATION.md)、[MIGRATION](../../onboard/docs/MIGRATION.md)。真实输出默认关闭，无实机标定/实飞。
+
 ## 目录与状态
 
 各源码包的职责与内部结构见 [源码模块导航](src/README.md)。27UC、空地和机载航点计算使用 [flight](flight/README.md) 的 Python 入口，独立于 ROS 2 launch。

@@ -1,5 +1,7 @@
 # SIH、Gazebo 与回放基准
 
+> **迁移期说明（2026-12-29，D-108）**：本模块的旧 Python 实现保留为迁移基线；上位机 C++20 重写目标在 [onboard/](../../../../onboard/README.md)（当前 PARTIAL，速度控制主线/TMF/会话/自研仿真回放/下视 Tag 等子集已迁，详见 [交付说明](../../../../docs/REFACTOR_DELIVERY.md) 与 [迁移映射](../../../../onboard/docs/MIGRATION.md)）。本轮未切换正式部署、未删除旧代码。
+
 ## 快速了解内部架构
 
 本包提供合成输入、SIH/SITL、Gazebo 采集回放与离线评估。`boom_birds_sim/` 包含场景生成、运行、回放和评估工具；`launch/` 与 `config/` 组织仿真入口及参数；`worlds/`、`assets/`、`gazebo/` 保存场景、资源与 Gazebo 相关实现；`test/` 保存回归测试。

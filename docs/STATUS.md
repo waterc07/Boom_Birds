@@ -2,6 +2,23 @@
 
 [当前路线](#当前路线与验收缺口) · [仿真顺序](#rmuc2027-仿真执行顺序) · [部署与验收](#实现默认入口部署与验收) · [配置与标定](#当前配置与标定) · [下一步](#下一步) · [验证记录](#验证记录)
 
+更新于 2026-12-30。旧部署和实机验收记录保留。
+
+## 2026-12-30 C++ 重构（PARTIAL）
+
+[onboard/](../onboard/README.md) 是 C++20 迁移工程。旧 Python 与 ROS 入口保留，正式部署未切换。
+见 [D-108](DECISIONS.md#d-108上位机-c20-重构与速度控制主线批次-refactor-20261229-01)、[功能迁移矩阵](FUNCTIONAL_MIGRATION_MATRIX.md)、[验证记录](../onboard/docs/VERIFICATION.md)和[交付说明](REFACTOR_DELIVERY.md)。
+
+- `onboard/src/` 放实现与测试，`onboard/inc/` 放同名模块的头文件。运行 YAML、Gazebo 资源与回放样本仍在原目录。
+- `FlightRuntime` 共用速度控制、任务与 TMF 回波。`simulation.yaml` 和 `replay.yaml` 开启避障。显式提供 `--ego-library` 时可用二维 A* 绕行。受阻、遥测断流与失去 Offboard 的闭锁规则保留。
+- 三个 Tag 任务通过速度闭环和录制回放。`bb_vision --replay-down` 的检测记录可交给 `bb_core --mode replay`。`--apply-recovery` 可在仿真和回放中接管返航和降落，重定位就绪信号仍为注入值。
+- SIH 和 Gazebo x500 用安装版 `hover.yaml` 完成起降，接地后由模拟驾驶员请求上锁。SIH 等待 PX4 自动上锁时触发 `offboard_lost`。175 g 平地世界已验证图像、IMU、下视扫描和未解锁遥测。仿真 TMF 数据已进桥，OpenVINS 联测未通过。
+- 两套 ARM64 配置共用 RK3576 SDK 的 Ubuntu sysroot，通过 QEMU 用户态回归。未构建 ARM 的 ROS 2 和视觉。EGO 子模块已固定节点池修复 `c3e074a`，需用当前子模块源码重建 `astar.so`。
+- 待验图像全局重定位、三维规划、175 g 传感器飞行、旧传感器录包和整场评分。机载 Tag 观测、真实 TMF 发布端、相机、板端依赖与 PX4 协议仍有缺口。未接实机。
+- 保留问题：F-06 进程内 sink 阻塞、F-07 交接、F-13 在途指令、F-16 线程划分、速度反馈/制动实测、PX4 重启识别与里程计实测坐标核验。详见[交付说明](REFACTOR_DELIVERY.md)。
+
+- 本批次**不改变**下方旧路线、旧部署与旧验收结果；旧 Python 运行路径未删除。
+
 更新：2026-12-28。三项基础任务的仓库默认路线为 Pi VIO/Tag 速度导引 → PX4 速度/姿态/推力闭环。PX4 通过 MAVROS ODOMETRY 仅融合 VIO 机体速度。默认目标 0.8 m、basic、handover=false，总预算 60 s，降落预留 14 s。任务 1 的 Pi 首飞脚本另选 PX4 本地估计候选。实现、默认入口、部署和验收见[状态表](#实现默认入口部署与验收)。
 
 12-28 装甲板观测沿用航点恢复和会话闭锁。六组离线故障回放通过。静态航点增加一次转向后的视角补查，收尾轮 VIO 断流 2/3 重锁，含两架无注入任务在内共 0/5 通过整架次评分。仍有重锁超时、返航受阻、辅助高度过期和首触越界。见[装甲板观测与航点恢复](history/STATUS_2026-12.md#2026-12-28-装甲板观测与航点恢复)。
@@ -82,6 +99,7 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 
 | 项目 | 当前实现 | 默认入口 | Pi 部署（最后记录） | 验收 |
 | --- | --- | --- | --- | --- |
+| C++20 上位机 | 速度控制、TMF、水平绕行、Tag 闭环、恢复控制、里程计坐标转换 | `onboard.yaml` 为 dry-run，避障监督默认关。Tag、主动恢复与 EGO 只接仿真和回放 | 未切换，未核验现场 | PARTIAL，见[验证记录](../onboard/docs/VERIFICATION.md) |
 | 0.8 m 三项基础任务 | Pi 位置/速度误差导引；MAVROS 纯速度＋航向；VIO ODOMETRY 仅速度融合；近地 PX4 Land；无 Pi 悬停推力模型 | 三个 Tag launch 默认 px4_velocity、basic、handover=false；dry_run=true、start=false；60/14 s；旧 companion_attitude 显式保留 | 11-04 static-start-20261104-01 覆盖 velocity-tag-20261104-01；测试脚本已更新；同版本 bb_odometry 插件单独构建；current 不变 | PARTIAL：速度任务 SIH、原取消/断流/错误 ID 与 WSL/Pi 软件和线端证据见[本轮记录](history/STATUS_2026-11.md#2026-11-04-px4-速度闭环与外部视觉速度接口)。真实 EKF 速度融合、传输时效、控制及实飞未验收；IMU 削顶/估计器重置未关闭 |
 | 起飞前输入输送 | 普通入口 500 样本，任务 1 简化入口 20 Hz/50 样本；body 源时间戳去重；下视原图检查与 Tag 质量分离；OpenVINS IMU 缓存 200 条 | basic 前视/深度 20/6 Hz、OpenVINS 多线程订阅、普通和快速启动均为 6 s 初始化、下视原图/检测 20/10 Hz、图像订阅深度 1；首飞准备超时 180 s | 11-05 fast-start-20261105-01 覆盖 runtime-steady；现场 test1 已选择简化层；正式 current/current-vio 不变 | WSL bringup 214、sensing 207、控制 326 PASS；ARM 11 CTest PASS。12-19 WSL basic 合成回放已核对网页台架参数和双目/深度 20/6 Hz，未部署到 Pi，下视共载待测。地面输入检查不等于起飞通过，详见[记录](history/STATUS_2026-11.md#2026-11-05-任务-1-启动时钟与下视设备匹配) |
 | 静止冷启动与速度状态时间戳 | OpenVINS 可选静态初始化；先检查 IMU 完整窗口；ESTIMATOR_STATUS 复用最多 20 ms 等待，不改采样时间与拒绝规则 | Tag basic：try_zupt=false、init_wait_for_motion=false、init_window_time=6.0；configured/balanced 不覆盖 | 11-04 static-start-20261104-01；OpenVINS 原生构建及控制/bringup 覆盖层；三个测试脚本已选择，current/current-vio 不变 | 静止初始化及真实输出已观测；WSL/Pi 各 11 CTest、311 控制测试通过。末轮 100 s 地面检查：775 次视觉更新、4012 条 body odom、1271 条 sensor-only VIO 观测发布到匹配 MAVROS；PX4 首次有效后 378 条状态中 3 条时效失败；未取得 EV 独立 aiding 回执，未解锁/控制/飞行。见[记录](history/STATUS_2026-11.md#2026-11-04-静止冷启动与速度融合参数回读) |
@@ -189,6 +207,9 @@ Gazebo Task 2 使用 27UC 原地图、停机板及 Tag。目标为相对板面 0
 
 | 内容 | 记录 |
 | --- | --- |
+| 默认悬停、自动上锁失败、仿真 TMF 与离线回归 | [12-30 悬停与测距](history/STATUS_2026-12.md#2026-12-30-px4-悬停与测距回归) |
+| C++ 任务闭环、PX4 和 Gazebo 传感器、EGO 节点池 | [12-30 集成验证](history/STATUS_2026-12.md#2026-12-30-c-任务闭环与安装验证) |
+| C++ 上位机目录、绕行与下视回放、PX4 和 RK3576 | [12-30 记录](history/STATUS_2026-12.md#2026-12-30-上位机仿真与回放) |
 | 导航恢复与基础 Tag 会话 | [12-28 记录](history/STATUS_2026-12.md#2026-12-28-导航恢复与基础-tag-会话) |
 | 空地与 27UC 航点会话 | [12-27 记录](history/STATUS_2026-12.md#2026-12-27-空地与-27uc-航点会话) |
 | 装甲板接近检测与跟踪撞击 | [12-26 记录](history/STATUS_2026-12.md#2026-12-26-装甲板接近检测与跟踪撞击) |

@@ -1,7 +1,7 @@
 # DECISIONS
 
-版本：0.7  
-最近决策：2026-12-28（D-107）
+版本：0.8  
+最近决策：2026-12-29（D-108）
 
 ## 阅读入口
 
@@ -10,6 +10,7 @@
 早期条目所指的 `docs/tasks/`、`docs/workflows/`、`px4/manifests/` 与标定过程报告已退出 Git 跟踪，仅在原 WSL 工作区保留；新 clone 不含这些过程记录。既有决策正文及当时数值保留原样。
 
 - 当前平台与感知分工：[D-061](#d-061双目-vio-作为当前开发主线)（固定现有 Pi 5、双目 VIO、独立稠密深度）；D-060 的单目方案保留为历史对照，D-016 的 RK3576 迁移为历史计划。
+- 上位机 C++ 重构与速度控制主线（2026-12-29）：[D-108](#d-108上位机-c20-重构与速度控制主线批次-refactor-20261229-01)；旧 Python 旧入口保留为迁移基线，本轮未切换部署。
 - 导航路线：D-024；源码分支/目录：D-025；Windows 退出开发：D-026。
 - 当前规则：D-014；质量限制：D-013；D-022 标定为历史选择，当前默认与开发候选见 [STATUS](STATUS.md#当前配置与标定)。
 - 实机控制：D-058；平台末段交接：D-059。
@@ -1089,3 +1090,16 @@ D-054 的 3/5 是该决定形成时的验收结果；后续发布阻塞修复与
 ## D-107：装甲板观测沿用航点会话和导航恢复
 
 2026-12-28，仿真用 `ArmorObserver` 接收前视观测。导航失效由任务上报，`FlightSession` 闭锁。按用户要求撤销跟踪期间因装甲板观测过期而终止会话的规则。原方案在冲击后允许单帧全局解写入多视角确认标志，并跳过部分高度时效检查，导致相同的重锁状态对应不同的定位证据。删除这些例外和导航层的姿态覆盖。板面判定与会话终态分别记录，板面达标不能覆盖飞行故障。
+
+
+## D-108：上位机 C++20 重构与速度控制主线（批次 refactor-20261229-01）
+
+- **Decision**：在唯一正式源码根 `/home/waterc/workspace/Boom_Birds` 下新增 `onboard/` C++20 工程作为上位机迁移目标；旧 `companion/ros2_ws` Python/ROS 实现保留为迁移基线与既有 ROS 组件，本轮不切换正式部署、不删除旧代码。当前运行主线为速度控制（`VelocityController` → `OutputGate` → 唯一 sink）；姿态/推力控制暂停为当前主线；前向感知以 TMF8829 多区 ToF 为基线，双目稠密深度退出正式运行链路（`stereo_depth` 保留为开发/标定/历史组件；OpenVINS/EGO 子模块继续作为外部 C++ 组件保留）；真值只进入独立仿真评价器；目标级隔离已完成（bb_app_core 不链接 bb_sim_core，SimulationDriver/真值评价仅在 bb_sim_app→bb_core_sim，由 bb_simulation 启动）；真实输出默认关闭。
+- **Date**：2026-12-29。
+- **Status**：Accepted（架构/迁移路线）。实现状态 **PARTIAL**：速度控制主线（含 PX4↔VIO 速度一致性门：仿真/回放数据链 + 真实 ROS 桥 MAVROS local_position/velocity_local 环回验证，真实 MAVROS/PX4 未验证）、TMF 解码/守卫、自研仿真/回放、基础下视 AprilTag、配置/构建/平台边界已实现并离线/回放/仿真验证；全量 Python 迁移、真实 MAVROS/PX4/TMF/相机、Gazebo/PX4 SITL/SIH、RPi5/RK3576 实板未完成/未验证。
+- **Reason**：用户要求一次性完成 C/C++ 重构（审计、C++20 框架、Python 自研运行逻辑迁移、速度控制主线、TMF8829 统一、平台适配、仿真/回放统一、测试、独立审查与交付）。旧栈 Python 正式运行 136 文件/33,110 LOC 与两套并行入口使边界/验证分散；速度控制是可离线闭环验证的最小安全主线，适合先落地再扩展导航/视觉。硬件、实测标定与 Gazebo/PX4 环境在本轮不可用，因此真实链路保持关闭并如实标注 PARTIAL/NOT RUN。
+- **Previous option**：旧 Python/ROS 2 栈作为唯一运行实现（D-061 等历史决策）；姿态/推力与速度路线并存；稠密深度参与正式前向链路；TMF 数据消费在旧 `rmuc2027_tof_input.py`/`rmuc2027_avoid.py` 中，未统一覆盖/epoch 校验。
+- **New option**：新 `onboard/` 五入口（`bb_core`/`bb_onboard`/`bb_simulation`/`bb_replay`/`bb_vision`）共享正式业务；速度控制为唯一产线；TMF8829 统一几何/三编码/五态/ForwardGuard（有效覆盖阈值 `minimum_valid_zone_ratio=0.25`、走廊未知阻塞、无效/过期/旧 epoch 不判空闲）；速度控制失败 fail-closed；real_hardware 强制预流 2 s/模式回读/实测标定/显式 CLI 授权；真实 ROS 桥订阅 MAVROS local_position/velocity_local（ENU→NED、150 ms 时效、非有限/过期不伪造）供一致性门使用，real_hardware 下缺失有效速度估计时短时保持、连续缺失≥`velocity_feedback_timeout_ms`（默认 3000 ms）fail-closed 闭锁（R5-01）。旧栈保留，不隐式启动旧 Python 业务。
+- **Evidence**：批次 `/home/waterc/workspace/Boom_Birds-local/refactor-20261229-01/`（`audit/`、`review/foundation-review.md`、`review/architecture-gap-review.md`、`review/round2-*`、`review/round3-architecture-review.md`、`review/round4-architecture-review.md`、`review/round5-architecture-review.md`、`review/round6-architecture-review.md`、`review/round7-architecture-review.md`、`review/round8-architecture-review.md`、`evidence/sim-isolation.txt`）；[REFACTOR_DELIVERY](../docs/REFACTOR_DELIVERY.md)、[VERIFICATION](../onboard/docs/VERIFICATION.md)、[MIGRATION](../onboard/docs/MIGRATION.md)。Debug ctest 29/29（12.26 s）；ASan/UBSan 29/29（53.47 s）；TSan 全量 29/29（83.41 s，独立复验 77.35 s；外部 OpenCV/TBB 抑制；修复 ProcessSupervisor 信号竞争）；ROS 2 ctest 30/30（11.95 s，含 MAVROS velocity_local 环回与 4 项选项负向校验）；Release 29/29（6.85 s）；hover/waypoint 仿真与默认回放 exit 0；安装后入口 exit 0；车辆 ID 0/2 编译期拒绝。
+- **Invalidation criteria**：若后续实测证明 TMF 覆盖策略导致正常飞行不可用，需在“每区确认无回波”语义/标定落地后重新评审阈值与走廊未知规则；真实硬件/标定/Gazebo 验证后将对应 PARTIAL/NOT RUN 状态更新；全量迁移与旧入口切换需另行决策，不能由本决策自动推断完成。
+- **保留/替代关系**：不推翻 D-061 历史记录（双目 VIO 仍用于定位；稠密深度退出的是正式运行前向链路，不删除 `stereo_depth`）；不改变旧栈已记录的实机/仿真验收状态；D-105～D-107 的会话/观测决策在旧栈保留，新栈以 `FlightSession`/`OutputGate` 重新实现。

@@ -5,6 +5,8 @@
 
 2026-10-22：按 D-061 同步 NAV-004/CMP-001 的双目 VIO 输入；固定 Pi 5 与现有相机，保留验收结果。其余 Result 保留各需求的验收口径；模块软件进度见 [STATUS](STATUS.md#当前路线与验收缺口)，不以构建或仿真代替整机验收。
 
+2026-12-29（D-108，批次 `refactor-20261229-01`）：正式上位机 C/C++ 重构路线生效，新增 [onboard/](../onboard/README.md) C++20 工程作为迁移目标；本轮**未切换部署**、旧 Python 旧入口保留。当前主线解释：**NAV-004/CMP-001** 的双目稠密深度退出正式运行链路（`stereo_depth` 不删除，保留为开发/标定/历史组件；OpenVINS 继续使用双目+IMU）；**前向感知**以 TMF8829 多区 ToF 为当前基线，区分有效测量/确认无目标/无效/无新数据/过期，无效/未知不得判空闲（ForwardGuard 覆盖阈值 + 走廊未知阻塞）；**控制**以速度控制为主线，姿态/推力控制暂停为当前主线（仅保留必要对照，旧栈历史实现保留）；OpenVINS/EGO 作为外部 C++ 组件保留。上述仅调整路线/实现边界，**不把任何需求 Result 改为 PASS**；真实硬件、Gazebo/PX4 SITL/SIH、实板与实飞未完成/未验证。详见 [DECISIONS D-108](DECISIONS.md#d-108上位机-c20-重构与速度控制主线批次-refactor-20261229-01) 与 [REFACTOR_DELIVERY](REFACTOR_DELIVERY.md)。旧正文与旧验收状态保留。
+
 状态：`ACCEPTED` 已纳入基线；`PROVISIONAL` 依赖规则或实测；`TBD` 尚未定量。`SUPERSEDED` 已被后续基线取代。验证：`NOT STARTED`、`IN PROGRESS`、`PASS`、`FAIL`。
 
 ## 1. 系统与安全需求
