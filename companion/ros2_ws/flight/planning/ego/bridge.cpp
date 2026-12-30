@@ -38,7 +38,7 @@ int bb_search(const std::uint8_t *blocked, int n, int sx, int sy, int gx, int gy
     return 1;
   }
 
-  // The upstream pool has one allocation per node. Reuse it across HTTP requests.
+  // Keep the pool across requests. The search and the occupancy grid share one lock.
   static Search search;
   std::unique_lock<std::timed_mutex> guard(search.mutex, end);
   if (!guard)

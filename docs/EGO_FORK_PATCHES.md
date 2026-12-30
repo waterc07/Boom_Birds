@@ -1,10 +1,18 @@
 # EGO fork 补丁索引
 
-本文件索引个人规划器 fork companion/ros2_ws/src/ego-planner-swarm 的项目补丁；当前代码以母仓库 gitlink 为准。日期化段落中的 SHA、行号、工作区状态与回滚清单只对应当次快照。
+本文件索引个人规划器 fork companion/ros2_ws/src/ego-planner-swarm 的项目补丁；已提交版本由母仓库 gitlink 指定。日期化段落中的 SHA、行号、工作区状态与回滚清单只对应当次快照。
 
 地图范围参数的母仓库透传见 [bringup](../companion/ros2_ws/src/boom_birds_bringup/README.md#vio-原点与地图-z-范围)；当前验证见 [STATUS](STATUS.md)。
 
-本轮固定提交：`937b3e39e9971ed8405c73d002ab458a25157978`，包含下列 10-23 至 10-25 修复。源码提交不改变正式 Pi 版本或导航 PARTIAL 验收。
+## 2026-12-30 A* 节点池（c3e074a）
+
+`boombirds-jazzy@937b3e3` 的析构只释放节点，没有释放各层指针数组。原占用回归手动清理数组，未覆盖真实析构。`path_searching` 现用连续的 `unique_ptr<GridNode[]>` 持有节点。重复初始化时先校验容量、完成分配，再清除旧路径和候选队列。计算首个启发值前先写入目标索引。
+
+母仓库固定 `boombirds-jazzy@c3e074a`。重建 `path_searching` 和 [A* 适配库](../onboard/src/navigation/planning/README.md#仿真与回放绕行)后再验证。旧二进制不会随源码更新。测试与泄漏复现见[验证记录](../onboard/docs/VERIFICATION.md)。
+
+## 2026-10 固定版本
+
+当时固定提交为`937b3e39e9971ed8405c73d002ab458a25157978`，包含下列 10-23 至 10-25 修复。源码提交不改变正式 Pi 版本或导航 PARTIAL 验收。
 
 ## 2026-10-25 路径与控制点平面求交
 

@@ -13,7 +13,7 @@ includes=()
 for dir in "$ros"/include/*; do
     if [[ -d "$dir" ]]; then includes+=(-isystem "$dir"); fi
 done
-# EGO reads the target node index for the start heuristic before its first assignment.
+# Older EGO revisions read the goal index before assignment. Keep zero initialization for those builds.
 clang++ -O2 -std=c++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -shared \
     -DEIGEN_INITIALIZE_MATRICES_BY_ZERO -I"$here/adapter" -I"$search/include" \
     -isystem /usr/include/eigen3 "${includes[@]}" "$here/bridge.cpp" "$search/src/dyn_a_star.cpp" \
