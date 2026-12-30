@@ -1,0 +1,23 @@
+Parity golden provenance (generated from legacy Python, read-only).
+Repository: /home/waterc/workspace/Boom_Birds
+Old baseline HEAD: 7c8caf6f530adee27be643fa080ab6ce27f690de
+Generator: companion/ros2_ws/tools/migration_parity/generate_parity_golden.py
+Generation command:
+  cd /home/waterc/workspace/Boom_Birds/companion/ros2_ws
+  .venv/bin/python -B tools/migration_parity/generate_parity_golden.py
+Runtime: 3.12.3 numpy=1.26.4 platform=Linux-6.18.33.1-microsoft-standard-WSL2-x86_64-with-glibc2.39
+Source files used (old implementation):
+  flight/perception/rmuc2027_tmf8829.py (Sensor, FOV_DEG, MAX_RANGE, SAMPLE_HZ)
+  flight/perception/rmuc2027_tof_input.py (TofFrame, TofInput._depth/_capture/_observe, project)
+  flight/navigation/rmuc2027_session.py (FlightSession.checkStamp/observeControl/taskPhase/trackPhase/fail)
+  src/boom_birds_control/boom_birds_control/velocity_guidance.py (VelocityGuidance.observe/calculate, velocityToNed)
+  src/boom_birds_control/boom_birds_control/px4_frames.py (TypeMask.forMode)
+  flight/navigation/rmuc2027_path_timing.py (retimeDock/retimeTurn/cruiseMiddle/legClock/abruptTurn/obstacleSpeed/samplePath)
+  flight/navigation/rmuc2027_avoid.py (modeLimit/cruise_limit)
+  flight/mission/rmuc2027_route.py (guidanceMode/routePackage/readRoute/waypointOptions)
+  flight/mission/rmuc2027_waypoints.py (WaypointMission/loadPlan)
+  flight/test/test_rmuc2027_waypoints.py (plan/launch/at_goal/tick helpers for waypoint_mission_golden.json and waypoint_semantics_golden.json)
+  flight/onboard/rmuc2027_onboard.py (px4Telemetry)
+  flight/test/test_rmuc2027_flight.py (measurement helper)
+Old tests referenced in JSON metadata: see path_timing_golden.json/route_waypoint_golden.json/waypoint_mission_golden.json/waypoint_semantics_golden.json.
+Note: old outputs are real runs; columns named new_expect/expectation are test expectations, not old outputs.

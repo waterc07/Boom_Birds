@@ -1,0 +1,606 @@
+{
+ "source": {
+  "old_modules": [
+   "flight/mission/rmuc2027_route.py",
+   "flight/mission/rmuc2027_waypoint_file.py",
+   "flight/mission/rmuc2027_flat_plan.py (readRoute flat path)",
+   "flight/mission/rmuc2027_waypoints.py (loadPlan)"
+  ],
+  "old_tests": [
+   "flight/test/test_rmuc2027_waypoints.py",
+   "flight/test/test_rmuc2027_route_geometry.py",
+   "flight/test/test_rmuc2027_flight.py::test_task_parity"
+  ],
+  "note": "A1 target module not present at generation time; golden only."
+ },
+ "guidanceMode": [
+  {
+   "plan": {},
+   "mode": "waypoints"
+  },
+  {
+   "plan": {
+    "manual": true
+   },
+   "mode": "manual"
+  },
+  {
+   "plan": {
+    "crossing": [
+     {
+      "x": 1
+     }
+    ]
+   },
+   "mode": "crossing"
+  },
+  {
+   "plan": {
+    "moving": 1
+   },
+   "mode": "moving"
+  }
+ ],
+ "inputs": {
+  "flat_plan": {
+   "name": "flat",
+   "terrain": "flat",
+   "team": "blue",
+   "start": {
+    "x": 0,
+    "y": 0,
+    "yaw": 30
+   },
+   "points": [
+    {
+     "x": 1,
+     "y": 1,
+     "h": 0.8,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "target": null,
+   "radar": {
+    "x": 6.0,
+    "y": 2.5,
+    "z": 1.3,
+    "yaw": 180.0
+   }
+  },
+  "uc_plan": {
+   "name": "uc",
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ]
+  },
+  "route_package_27uc_waypoints": {
+   "schema": "boom-birds.route.v1",
+   "terrain": "27uc",
+   "mission": {
+    "name": "uc",
+    "points": [
+     {
+      "x": 1,
+      "y": 2,
+      "h": 0.5,
+      "speed": 1.0,
+      "hold": 0
+     }
+    ],
+    "team": "red",
+    "tmf_size": 16,
+    "radar_board": true
+   },
+   "guidance": "waypoints"
+  }
+ },
+ "loadPlan_inputs": {
+  "valid": {
+   "name": "东线",
+   "fault": 0,
+   "gap": 2.2,
+   "points": [
+    {
+     "x": -1.4,
+     "y": 4.0,
+     "h": 0.58,
+     "speed": 1.2,
+     "hold": 0.0
+    },
+    {
+     "x": 1.6,
+     "y": 4.0,
+     "h": 0.65,
+     "speed": 1.1,
+     "hold": 0.0
+    },
+    {
+     "x": 2.0,
+     "y": 4.3,
+     "h": 0.55,
+     "speed": 0.9,
+     "hold": 0.5
+    }
+   ]
+  },
+  "flat_spacing_below_025": {
+   "name": "东线",
+   "fault": 0,
+   "gap": 2.2,
+   "points": [
+    {
+     "x": -1.4,
+     "y": 4.0,
+     "h": 0.58,
+     "speed": 1.2,
+     "hold": 0.0
+    },
+    {
+     "x": 1.6,
+     "y": 4.0,
+     "h": 0.65,
+     "speed": 1.1,
+     "hold": 0.0
+    },
+    {
+     "x": 1.7,
+     "y": 4.1,
+     "h": 0.55,
+     "speed": 0.9,
+     "hold": 0.5
+    }
+   ]
+  },
+  "obstacle_flag": {
+   "name": "障碍",
+   "fault": 0,
+   "gap": 0.5,
+   "obstacle": true,
+   "points": [
+    {
+     "x": 3.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 4.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    }
+   ]
+  },
+  "missing_name": {
+   "fault": 0,
+   "gap": 1.0,
+   "points": [
+    {
+     "x": 1.0,
+     "y": 2.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    }
+   ]
+  },
+  "bad_fault": {
+   "name": "bad",
+   "fault": 2,
+   "gap": 1.0,
+   "points": [
+    {
+     "x": 1.0,
+     "y": 2.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    }
+   ]
+  },
+  "too_many_points": {
+   "name": "many",
+   "fault": 0,
+   "gap": 1.0,
+   "points": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 1.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 2.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 3.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 4.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 5.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 6.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 7.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 8.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 9.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 10.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 11.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    },
+    {
+     "x": 12.0,
+     "y": 0.0,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0.0
+    }
+   ]
+  }
+ },
+ "routePackage_flat": {
+  "schema": "boom-birds.route.v1",
+  "terrain": "flat",
+  "mission": {
+   "name": "flat",
+   "terrain": "flat",
+   "team": "blue",
+   "start": {
+    "x": 0,
+    "y": 0,
+    "yaw": 30
+   },
+   "points": [
+    {
+     "x": 1,
+     "y": 1,
+     "h": 0.8,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "target": null,
+   "radar": {
+    "x": 6.0,
+    "y": 2.5,
+    "z": 1.3,
+    "yaw": 180.0
+   }
+  }
+ },
+ "routePackage_27uc": {
+  "schema": "boom-birds.route.v1",
+  "terrain": "27uc",
+  "mission": {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true
+  },
+  "guidance": "waypoints"
+ },
+ "readRoute_27uc": [
+  "27uc",
+  {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "guidance": "waypoints"
+  }
+ ],
+ "readRoute_flat": [
+  "flat",
+  {
+   "name": "flat",
+   "terrain": "flat",
+   "team": "blue",
+   "start": {
+    "x": 0.0,
+    "y": 0.0,
+    "yaw": 30.0
+   },
+   "points": [
+    {
+     "x": 1.0,
+     "y": 1.0,
+     "h": 0.8,
+     "speed": 1.0,
+     "hold": 0.0
+    }
+   ],
+   "target": null,
+   "radar": {
+    "x": 6.0,
+    "y": 2.5,
+    "z": 1.3,
+    "yaw": 180.0
+   }
+  }
+ ],
+ "waypointOptions": {
+  "default": {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "moving": false,
+   "crossing": false,
+   "manual": false,
+   "fault": 0,
+   "gap": 0.0
+  },
+  "moving": {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "moving": false,
+   "crossing": false,
+   "manual": false,
+   "fault": 0,
+   "gap": 0.0
+  },
+  "crossing": {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "moving": false,
+   "crossing": false,
+   "manual": false,
+   "fault": 0,
+   "gap": 0.0
+  },
+  "experiment": {
+   "name": "uc",
+   "points": [
+    {
+     "x": 1,
+     "y": 2,
+     "h": 0.5,
+     "speed": 1.0,
+     "hold": 0
+    }
+   ],
+   "team": "red",
+   "tmf_size": 16,
+   "radar_board": true,
+   "moving": false,
+   "crossing": false,
+   "manual": false,
+   "fault": 2,
+   "gap": 2.2
+  }
+ },
+ "waypointOptions_errors": {
+  "attack_without_experiment": {
+   "error": "ValueError: attack requires the simulator"
+  },
+  "invalid_observation": {
+   "result": {
+    "observe": "base",
+    "observe_side": "red",
+    "moving": false,
+    "crossing": false,
+    "manual": false,
+    "fault": 0,
+    "gap": 0.0
+   }
+  },
+  "invalid_guidance": {
+   "error": "ValueError: invalid UC guidance"
+  }
+ },
+ "loadPlan": {
+  "valid": {
+   "result": {
+    "name": "东线",
+    "points": [
+     {
+      "x": -1.4,
+      "y": 4.0,
+      "h": 0.58,
+      "speed": 1.2,
+      "hold": 0.0
+     },
+     {
+      "x": 1.6,
+      "y": 4.0,
+      "h": 0.65,
+      "speed": 1.1,
+      "hold": 0.0
+     },
+     {
+      "x": 2.0,
+      "y": 4.3,
+      "h": 0.55,
+      "speed": 0.9,
+      "hold": 0.5
+     }
+    ],
+    "fault": 0,
+    "gap": 2.2
+   }
+  },
+  "flat_spacing_below_025": {
+   "result": {
+    "name": "东线",
+    "points": [
+     {
+      "x": -1.4,
+      "y": 4.0,
+      "h": 0.58,
+      "speed": 1.2,
+      "hold": 0.0
+     },
+     {
+      "x": 1.6,
+      "y": 4.0,
+      "h": 0.65,
+      "speed": 1.1,
+      "hold": 0.0
+     },
+     {
+      "x": 1.7,
+      "y": 4.1,
+      "h": 0.55,
+      "speed": 0.9,
+      "hold": 0.5
+     }
+    ],
+    "fault": 0,
+    "gap": 2.2
+   }
+  },
+  "obstacle_flag": {
+   "result": {
+    "name": "障碍",
+    "points": [
+     {
+      "x": 3.0,
+      "y": 0.0,
+      "h": 0.5,
+      "speed": 1.0,
+      "hold": 0.0
+     },
+     {
+      "x": 4.0,
+      "y": 0.0,
+      "h": 0.5,
+      "speed": 1.0,
+      "hold": 0.0
+     }
+    ],
+    "fault": 0,
+    "gap": 0.5,
+    "obstacle": true
+   }
+  },
+  "missing_name": {
+   "error": "ValueError: missing mission name"
+  },
+  "bad_fault": {
+   "error": "ValueError: fault must be 0 or a 1-based waypoint index"
+  },
+  "too_many_points": {
+   "error": "ValueError: expected 1 to 12 points"
+  }
+ }
+}

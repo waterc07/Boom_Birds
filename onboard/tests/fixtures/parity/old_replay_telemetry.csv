@@ -1,0 +1,5 @@
+stamp,attitude_r00,attitude_r01,attitude_r02,attitude_r10,attitude_r11,attitude_r12,attitude_r20,attitude_r21,attitude_r22,armed,offboard,landed,imu_rows,last_imu_stamp,last_imu_gx,last_imu_gy,last_imu_gz,last_imu_ax,last_imu_ay,last_imu_az
+1,1,0,0,0,1,0,0,0,1,1,1,,16,1,0,0,0,0,0,9.8000000000000007
+1.04,1,0,0,0,1,0,0,0,1,1,1,,16,1.04,0,0,0,0,0,9.8000000000000007
+1.0800000000000001,1,0,0,0,1,0,0,0,1,1,1,,16,1.0800000000000001,0,0,0,0,0,9.8000000000000007
+1.1200000000000001,1,0,0,0,1,0,0,0,1,1,1,,16,1.1200000000000001,0,0,0,0,0,9.8000000000000007

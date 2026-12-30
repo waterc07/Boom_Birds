@@ -1,0 +1,182 @@
+{
+ "source": {
+  "old_modules": [
+   "flight/mission/rmuc2027_waypoints.py (WaypointMission)",
+   "flight/test/test_rmuc2027_waypoints.py (plan/launch/at_goal/tick helpers)",
+   "flight/navigation/rmuc2027_session.py (FlightSession)"
+  ],
+  "old_tests": [
+   "flight/test/test_rmuc2027_waypoints.py::test_no_fault_visits_all_points_before_retracing_and_waits_for_px4",
+   "flight/test/test_rmuc2027_waypoints.py::test_early_return_brakes_before_retracing_only_visited_points",
+   "flight/test/test_rmuc2027_waypoints.py::test_cancel_before_arming",
+   "flight/test/test_rmuc2027_waypoints.py::test_loss_and_timeouts_are_not_completion"
+  ],
+  "note": "old values are actual Python runs; new_contract strings are mapping notes, not old outputs."
+ },
+ "plan": {
+  "name": "东线",
+  "fault": 0,
+  "gap": 2.2,
+  "points": [
+   {
+    "x": -1.4,
+    "y": 4.0,
+    "h": 0.58,
+    "speed": 1.2,
+    "hold": 0.0
+   },
+   {
+    "x": 1.6,
+    "y": 4.0,
+    "h": 0.65,
+    "speed": 1.1,
+    "hold": 0.0
+   },
+   {
+    "x": 1.7,
+    "y": 4.1,
+    "h": 0.55,
+    "speed": 0.9,
+    "hold": 0.5
+   }
+  ]
+ },
+ "guardBlocked": {
+  "oldUnblocked": {
+   "target": [
+    -1.4,
+    4.0
+   ],
+   "cap": 1.2,
+   "heading": 2.356194490192345,
+   "stage": "out",
+   "index": 0,
+   "returning": false,
+   "finalLeg": false
+  },
+  "oldGuarded": {
+   "target": [
+    -1.4,
+    4.0
+   ],
+   "cap": 0.0,
+   "heading": 2.356194490192345,
+   "stage": "out",
+   "index": 0,
+   "returning": false,
+   "finalLeg": false
+  },
+  "newContract": {
+   "guardBlocked": true,
+   "targetPositionEnuM": "current navigation position (if finite; else phase target)",
+   "maxCommandSpeedMps": "unchanged phase speed (takeoff/transit/hold/return)",
+   "landingPhases": "guardBlocked ignored",
+   "classification": "expected_difference: old keeps target goal and sets cap=0; new holds current nav and keeps phase cap"
+  }
+ },
+ "earlyReturn": {
+  "oldAtBrake": {
+   "target": [
+    1.7,
+    4.1
+   ],
+   "cap": 0.0,
+   "heading": 2.356194490192345,
+   "stage": "out",
+   "index": 2,
+   "returning": false,
+   "finalLeg": false,
+   "events": [
+    "out",
+    "rtl_requested",
+    "rtl_start"
+   ]
+  },
+  "oldAfterBrake": {
+   "target": [
+    1.6,
+    4.0
+   ],
+   "cap": 0.0,
+   "heading": 2.356194490192345,
+   "stage": "back_entry",
+   "index": 1,
+   "returning": true,
+   "finalLeg": false,
+   "events": [
+    "rtl_requested",
+    "rtl_start",
+    "wp_return",
+    "back_entry"
+   ]
+  },
+  "newContract": {
+   "requestLand": "Active non-landing -> Landing target home docking=true immediately; no reverse-waypoint retrace",
+   "classification": "expected_difference: old returnFile is RTL/retrace; new requestLand is Land; old return path is modeled by automatic Return at end"
+  }
+ },
+ "cancelBeforeArm": {
+  "oldStage": "abort",
+  "oldReason": "rtl_before_arm",
+  "oldStatus": [
+   [
+    0.1,
+    "rtl_requested",
+    ""
+   ],
+   [
+    0.1,
+    "abort",
+    "rtl_before_arm"
+   ]
+  ],
+  "newContract": "player has no boot/pre-arm state; begin() starts Active/Takeoff; caller fail('mission_cancelled') latches Failed. Old rtl_before_arm is caller-level."
+ },
+ "timeouts": {
+  "waypointTimeout": {
+   "oldStage": "abort",
+   "oldReason": "waypoint_timeout"
+  },
+  "missionTimeout": {
+   "oldStage": "abort",
+   "oldReason": "mission_timeout"
+  },
+  "newContract": "TrajectoryReferencePlayer has no leg/mission timeout timer; caller must fail('waypoint_timeout') or fail('mission_timeout'), which latches Failed and is sticky."
+ },
+ "unexpectedDisarm": {
+  "oldSession": {
+   "state": "FAULT_LATCHED",
+   "phase": "takeoff",
+   "reason": "unexpected_disarm"
+  },
+  "oldMissionStage": "out (mission step itself does not latch on armed flag)",
+  "newContract": "TrajectoryReferencePlayer only fails unexpected_disarm in Landing/WaitDisarm when sessionActive; executing-segment disarm latch remains FlightSession/MissionManager responsibility."
+ },
+ "coordinateConvention": {
+  "oldHome": [
+   0.898025661574556,
+   1.0253048821881345
+  ],
+  "oldHomeYaw": 2.356194490192345,
+  "oldWaypoint0Target": [
+   -1.4,
+   4.0
+  ],
+  "oldWaypoint0TargetZ": 2.4218814352245666,
+  "oldPointsRaw": [
+   [
+    -1.4,
+    4.0
+   ],
+   [
+    1.6,
+    4.0
+   ],
+   [
+    2.0,
+    4.3
+   ]
+  ],
+  "note": "old target equals raw plan x/y; A1 routePlanFromWaypointPlan was fixed by lead to absolute ENU (x, y, home.z+h) and is locked by MigrationParityTest.WaypointPlanAbsoluteCoordinateMappingMatchesOldGolden."
+ }
+}

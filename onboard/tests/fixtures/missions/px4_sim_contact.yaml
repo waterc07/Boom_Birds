@@ -1,0 +1,16 @@
+# 仅用于本机 PX4 SIH / Gazebo x500 接地判定回归。
+# -0.30 m 为控制参考的延伸量，不代表实机地面高度或测距标定。
+schema: 1
+name: px4_sim_contact
+home_position_enu_m: [0.0, 0.0, -0.30]
+home_yaw_enu_rad: 0.0
+position_tolerance_m: 0.08
+speed_tolerance_mps: 0.12
+takeoff_speed_mps: 0.30
+transit_speed_mps: 0.30
+landing_speed_mps: 0.30
+land_at_end: true
+waypoints:
+  - position_enu_m: [0.0, 0.0, 0.65]
+    yaw_enu_rad: 0.0
+    hold_time_s: 2.0

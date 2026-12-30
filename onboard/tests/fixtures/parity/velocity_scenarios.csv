@@ -1,0 +1,9 @@
+scenario,offset_rad,acceleration_feedforward,yaw_rad
+default,0,0,0
+offset,0.5,0,0.69999999999999996
+feedforward,0,1,0
+brake,0,0,0
+gap,0,0,0
+limits,0,0,0
+limits_recovery,0,0,0
+tilt,0,0,0

@@ -1,0 +1,9 @@
+case,zones,docking,target_set,target_x,target_y,yaw,pos_x,pos_y,speed,obs_row,obs_col,obs_depth_m,no_return,old_lane_count,old_nearest,old_decision,new_expect_lane_count,new_expect_nearest,new_expect_status,new_expect_reason,classification,note
+target_center_0p8,32,0,1,2,0,0,0,0,0,16,16,0.80000000000000004,1,1,0.85623276014514205,obstacle,1,0.85623276014514205,obstacle,obstacle_in_target_leg,parity,old project lane vs new Guard nearest
+target_beyond_leg,32,0,1,0.20000000000000001,0,0,0,0,0,16,16,0.80000000000000004,1,0,,clear,0,,clear,clear,parity,target 0.2 m nearer than obstacle
+static_center_0p8,32,0,0,0,0,0,0,0,0,16,16,0.80000000000000004,1,1,0.85608412694438873,clear,1,0.85608412694438873,clear,clear,parity,old project target=None vs new inactive mission fallback
+off_lane_high_2m,32,0,1,2,0,0,0,0,0,0,16,2,1,0,,clear,0,,clear,clear,parity,row0 above vertical height band
+docking_narrow_excluded,32,1,1,1,0,0,0,0,0.20000000000000001,16,12,0.80000000000000004,1,0,,clear,0,,clear,clear,parity,lateral 0.118 m between 0.116 and 0.14
+docking_wide_included,32,0,1,1,0,0,0,0,0.20000000000000001,16,12,0.80000000000000004,1,1,0.86421962025069077,obstacle,1,0.86421962025069077,obstacle,obstacle_in_target_leg,parity,same point with ordinary 0.14 lane
+velocity_path_clear,32,0,1,1,0,0,0,0,1,16,16,2,1,0,,clear,0,,clear,clear,parity,obstacle at 2 m outside legacy span
+coverage_gap_unconfirmed,16,0,1,2,0,0,0,0,0,8,8,0.80000000000000004,0,1,0.8567097702684725,obstacle,0,,invalid_data,insufficient_valid_zone_coverage,expected_difference,G-01 documented coverage fail-closed; old project ignores unconfirmed zeros
