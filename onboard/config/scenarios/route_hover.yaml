@@ -1,0 +1,22 @@
+# 仿真场景：27UC 旧路线 JSON 回归（home 高度为场地 HOME z；无遮挡、默认传感器噪声）。
+# 仅仿真入口使用；不授予实机解锁/输出权限；真值只进仿真评价。
+schema: 1
+name: route_hover
+duration_s: 40.0
+world:
+  ground_height_m: 1.8418814352245665
+  boxes: []
+sensor:
+  seed: 27
+  noise_enabled: true
+  nav_position_sigma_m: 0.01
+  nav_velocity_sigma_mps: 0.01
+  nav_yaw_sigma_rad: 0.005
+  tmf_dropout_probability: 0.0
+  telemetry_latency_ms: 20
+  tmf_latency_ms: 60
+  tmf_jitter_ms: 10.0
+  auto_arm_after_prestream: true
+  auto_arm_prestream_s: 2.0
+  auto_disarm_after_landing_s: 1.0
+  max_plant_acceleration_mps2: 3.0

@@ -1,0 +1,69 @@
+# Gazebo 传感器基准契约（仅仿真/评价；不授予实机输出权限）。
+# 迁移自旧 boom_birds_sim/gazebo_fixture.py 与 gazebo_replay.py；相机光学系 x右/y下/z前，
+# 机体系 FLU x前/y左/z上。所有单位：m、rad、s、Hz；真值话题只允许评价侧订阅。
+schema: 1
+camera:
+  width: 640
+  height: 480
+  fx: 420.0
+  fy: 420.0
+  cx: 319.5
+  cy: 239.5
+  image_rate_hz: 20.0
+  depth_rate_hz: 10.0
+  clip_near_m: 0.1
+  clip_far_m: 15.0
+stereo:
+  baseline_m: 0.0676718
+  left_camera_position_flu_m: [0.1, 0.0338359, 0.0]
+  camera_to_imu_rotation:
+    - [0.0, 0.0, 1.0]
+    - [-1.0, 0.0, 0.0]
+    - [0.0, -1.0, 0.0]
+rig:
+  imu_rate_hz: 200.0
+  gravity_m_s2: 9.81
+  real_time_factor_target: 0.2
+  imu_convention: 'FLU sensor rig; calibration generated in this frame'
+  ground_truth_role: 'evaluation only'
+motion:
+  # 前 5 s 静止；5..40 s 施加平移和三轴转动；末 2 s 线性收敛到静止。
+  start_s: 5.0
+  stop_s: 40.0
+  ramp_s: 2.0
+  profiles:
+    static:
+      amplitudes: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+      frequencies: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    nominal:
+      amplitudes: [0.35, 0.28, 0.16, 0.04, 0.05, 0.10]
+      frequencies: [0.9, 0.8, 1.2, 0.7, 0.5, 0.4]
+    gentle:
+      amplitudes: [0.18, 0.16, 0.07, 0.04, 0.05, 0.10]
+      frequencies: [0.45, 0.6, 0.8, 0.7, 0.5, 0.4]
+gates:
+  # 与旧 gazebo_replay.GATES 一致；首次算法评估前固定，不是实机验收阈值。
+  image_rate_min_hz: 19.0
+  imu_rate_min_hz: 195.0
+  init_max_s: 15.0
+  pose_min_count: 300
+  pose_coverage_min: 0.90
+  position_rmse_max_m: 0.15
+  endpoint_error_max_m: 0.20
+  orientation_p95_max_deg: 5.0
+  depth_pair_min_count: 100
+  depth_median_abs_max_m: 0.10
+  depth_p95_abs_max_m: 0.30
+  depth_valid_min_ratio: 0.40
+  require_visual_updates: true
+isolation:
+  # 真值话题只进入独立真值 bag / 离线评价；回放白名单禁止包含这些话题。
+  truth_topics:
+    - /gazebo/evaluation/odometry
+    - /gazebo/evaluation/depth
+  playback_input_topics:
+    - /boom_birds/stereo/left_raw
+    - /boom_birds/stereo/right_raw
+    - /boom_birds/imu
+    - /boom_birds/stereo/left_raw/camera_info
+    - /boom_birds/stereo/right_raw/camera_info

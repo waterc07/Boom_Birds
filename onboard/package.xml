@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>boom_birds_onboard</name>
+  <version>0.1.0</version>
+  <description>Boom Birds companion onboard runtime and application stack (C++20).</description>
+  <maintainer email="waterc@localhost">Boom Birds</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>eigen</depend>
+  <depend>yaml-cpp</depend>
+  <exec_depend>mavros</exec_depend>
+  <depend>mavros_msgs</depend>
+  <depend>rosgraph_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>

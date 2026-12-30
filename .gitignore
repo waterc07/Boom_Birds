@@ -48,6 +48,10 @@ Thumbs.db
 /docs/workflows/
 /px4/manifests/
 
+# C++ 重构测试固定回放 fixture（回放测试与默认回放入口依赖；仅精确例外，不放宽运行日志 *.jsonl）
+!/onboard/tests/fixtures/replay/
+!/onboard/tests/fixtures/replay/*.jsonl
+!/onboard/tests/fixtures/parity/old_replay_frames.jsonl
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/
 !/companion/ros2_ws/src/stereo_depth/calibration/upright_20261022/candidate.npz
 /.build/

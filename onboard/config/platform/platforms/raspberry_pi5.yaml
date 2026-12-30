@@ -1,0 +1,20 @@
+# 平台 profile：Raspberry Pi 5 / Ubuntu Server 24.04 aarch64（当前实机目标，F 组迁移）。
+# 只声明目标后端与所需能力：实际相机节点仍需 /dev/video* 只读 glob 证实；推理未实现。
+# 旧实现对应：hardware/compute profile 的 Pi 5 固定硬件假设 + docs/STATUS.md 部署基线。
+schema: 1
+platform: raspberry_pi5
+role: onboard_target
+target_arch: aarch64
+description: "Raspberry Pi 5 (Ubuntu Server 24.04 aarch64); V4L2 camera nodes may exist, inference is not implemented"
+capabilities:
+  # camera_backend=v4l2 表示目标后端类型，不等于相机已可用：运行时必须 cameraCapabilityAvailable=true。
+  camera_backend: v4l2
+  inference_backend: none
+  required_for_hardware: [camera]
+  optional_unverified: []
+deployment:
+  os: ubuntu-24.04
+  toolchain: aarch64-linux-gnu
+  build_packages: [cmake, ninja-build, g++, libeigen3-dev, libyaml-cpp-dev, libopencv-dev, libgtest-dev]
+  ros_packages: [ros-jazzy-ament-cmake, ros-jazzy-rclcpp, ros-jazzy-sensor-msgs, ros-jazzy-nav-msgs, ros-jazzy-geometry-msgs, ros-jazzy-mavros-msgs]
+  runtime_packages: [ros-jazzy-mavros, ros-jazzy-libmavconn, ros-jazzy-mavlink]

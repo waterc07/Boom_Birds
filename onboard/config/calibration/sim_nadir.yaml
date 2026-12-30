@@ -1,0 +1,11 @@
+# 仅用于离线平面下视测试，与实机相机无关。
+model: simulated_nadir
+width: 640
+height: 480
+fx: 400
+fy: 400
+cx: 319.5
+cy: 239.5
+tagId: 7
+tagSideM: 0.12
+maxSideErrorM: 0.008

@@ -1,0 +1,10 @@
+# 340 g 旧机体：仅用于旧仿真复跑，不得用于实机或当前 1 号机。数值来自旧 flight/config/airframes/340g.json。
+# assets 保留旧运行目录的绝对路径；旧 runtime.resource() 的 BB_BUILD_ROOT 覆盖语义未在此模块解析，详见 README。
+schema: 1
+name: 340g
+status: legacy_simulation_only
+kind: legacy_sih_linear
+assets: /mnt/d/Users/Admin/Desktop/G-Master/Boom_Birds/artifacts/outputs/aircraft-340g-gazebo-20261120
+mass_kg: 0.34
+thrust_n: 1.495514125
+torque_ratio: 0.016

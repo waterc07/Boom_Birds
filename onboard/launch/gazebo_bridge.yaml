@@ -1,0 +1,52 @@
+# Gazebo sensor-rig 桥接（旧 gazebo_fixture.prepare 生成 bridge.yaml 的语义迁移）。
+# 直接映射到新栈输入/评价话题，不再经过旧 gazebo_capture 二次转发；
+# 真值话题 /gazebo/evaluation/* 只允许录制与离线评价，禁止进入回放白名单或业务输入。
+# 适用世界：旧 gazebo_fixture.prepare 生成的 sensor_world.sdf（/gz/bb/* 话题）。
+- gz_topic_name: /clock
+  ros_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA
+- gz_topic_name: /gz/bb/left/image
+  ros_topic_name: /boom_birds/stereo/left_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /gz/bb/right/image
+  ros_topic_name: /boom_birds/stereo/right_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /gz/bb/depth/image
+  ros_topic_name: /gazebo/evaluation/depth
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /gz/bb/left/camera_info
+  ros_topic_name: /boom_birds/stereo/left_raw/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /gz/bb/right/camera_info
+  ros_topic_name: /boom_birds/stereo/right_raw/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /gz/bb/imu
+  ros_topic_name: /boom_birds/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA
+- gz_topic_name: /gz/bb/truth
+  ros_topic_name: /gazebo/evaluation/odometry
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA

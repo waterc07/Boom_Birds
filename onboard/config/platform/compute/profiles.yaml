@@ -1,0 +1,81 @@
+# 算力 profile：迁移旧 boom_birds_bringup/compute_profile.py 与 tag_task_launch.py 的 tagComputeProfile。
+# 语义：vision 组对应 attitude_hardware.launch.py 的 compute_profile（默认 mono_budget）；
+#       tag 组对应 tag_compute_profile（默认 basic）；configured 表示不覆盖任何参数。
+# 注意：本文件是 OpenVINS/视觉/深度节点的参数覆盖表，新 C++ 栈当前没有 OpenVINS 消费者；
+#       不得把本表当作已生效的运行时算力限制。详见 onboard/config/platform/README.md。
+schema: 1
+defaults:
+  vision: mono_budget
+  tag: basic
+vision:
+  # 旧 VIO_BUDGET：单目 100 点/6 clones/0 SLAM/单线程 OpenCV；源端限频时 track_frequency 置 0 交由源限频。
+  mono_budget:
+    require_mono_config: true
+    source_rate_limited_track_frequency: 0.0
+    vio:
+      max_cameras: 1
+      use_stereo: false
+      use_klt: true
+      num_pts: 100
+      max_clones: 6
+      max_slam: 0
+      max_msckf_in_update: 20
+      num_opencv_threads: 1
+      track_frequency: 30.0
+      downsample_cameras: false
+      use_aruco: false
+      save_total_state: false
+      record_timing_information: false
+      multi_threading_subs: false
+      multi_threading_pubs: false
+  # calibrated：不施加算力预算，仅关闭多线程订阅/发布；源端限频时同样把 track_frequency 置 0。
+  calibrated:
+    require_mono_config: false
+    source_rate_limited_track_frequency: 0.0
+    vio:
+      multi_threading_subs: false
+      multi_threading_pubs: false
+tag:
+  # configured：旧实现返回空覆盖，完全使用 VIO 配置自身参数。
+  configured:
+    source_rate_limited_track_frequency: 0.0
+    vio: {}
+    stereo: {}
+    depth: {}
+    downward: {}
+  # balanced：旧 tagComputeProfile("balanced") 的覆盖值（VIO/双目/深度/下视）。
+  balanced:
+    source_rate_limited_track_frequency: 0.0
+    vio:
+      max_clones: 4
+      num_pts: 80
+      max_slam: 20
+      max_msckf_in_update: 10
+      multi_threading_subs: false
+    stereo:
+      rate_hz: 10.0
+    depth:
+      max_processing_rate_hz: 8.0
+    downward:
+      publish_rate_hz: 10.0
+  # basic：旧 tagComputeProfile("basic") 的覆盖值；同时是 tag 默认档与 fast_start 前置条件。
+  basic:
+    source_rate_limited_track_frequency: 0.0
+    vio:
+      max_clones: 4
+      num_pts: 80
+      max_slam: 20
+      max_msckf_in_update: 10
+      multi_threading_subs: true
+      graceful_shutdown: true
+      visual_update_timeout_s: 0.5
+      stereo_geometry_check: true
+      try_zupt: false
+      init_wait_for_motion: false
+      init_window_time: 6.0
+    stereo:
+      rate_hz: 20.0
+    depth:
+      max_processing_rate_hz: 6.0
+    downward:
+      publish_rate_hz: 20.0

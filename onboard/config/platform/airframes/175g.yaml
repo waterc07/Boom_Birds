@@ -1,0 +1,10 @@
+# 175 g CAD 机体（当前基线）。数值来自旧 flight/config/airframes/175g.json。
+# 用途：SIH/Gazebo 迁移（C1/C2）的机体 profile；本模块不加载 SDF、不打开设备。
+schema: 1
+name: 175g
+status: current
+kind: sih_cad
+assets: bb_build/aircraft-175g-20261220-01
+model: aircraft_175g_collision
+# SIH 水平接触面高于 CAD 库面 2 mm（旧 rmuc2027_airframe175.py 注释一致）。
+sih_clearance_m: 0.002

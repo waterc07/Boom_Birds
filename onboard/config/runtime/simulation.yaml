@@ -1,0 +1,98 @@
+# Boom Birds simulation 运行配置（schema 1）
+# 仿真入口只允许仿真内 sink：output.authorization=simulation_only、hardware_verified=false；
+# simulation 模式拒绝 real_hardware。
+# 标定 ../calibration/tof_cad_reference.yaml 的 provenance=cad_derived_unverified，
+#   仅用于仿真/dry-run 软件闭环；不能用它证明真实传感器外参。
+# 启动日志应记录 mode、output.authorization、output.hardware_verified、allow_real_output、
+#   sensor.tof_mount.calibration_version/provenance、calibration_file、mission_file、config_path。
+schema: 1
+mode: simulation
+logging:
+  directory: logs
+  queue_capacity: 4096
+  level: info
+  console: false
+  flush_timeout_ms: 2000
+sensor:
+  tmf:
+    zones_per_side: 32
+    encoding: slant_mm
+    fov_diagonal_deg: 80.0
+    aspect_ratio: 1.3333333333333333
+    max_slant_range_m: 2.3
+    max_slant_range_16_m: 5.0
+  cameras:
+    enabled: false
+    front_topic: /boom_birds/front_rect
+    down_topic: /boom_birds/down_rect
+    tmf_topic: /boom_birds/tmf_slant_mm
+    capture_width: 640
+    capture_height: 480
+    capture_rate_hz: 20
+    device_path: ""
+algorithm:
+  avoidance:
+    enabled: true
+  velocity:
+    kp: [2.0, 2.0, 2.0]
+    kv: [1.0, 1.0, 1.0]
+    max_velocity_mps: 2.0
+    max_command_velocity_mps: 0.3
+    max_acceleration_mps2: 0.3
+    max_position_error_m: 1.0
+    max_feedback_velocity_error_mps: 0.3
+    max_tilt_rad: 0.3490658504
+    alignment_samples: 10
+    alignment_tolerance_rad: 0.0872664626
+    alignment_tilt_rad: 0.1745329252
+    reset_position_margin_m: 0.2
+    alignment_stable_speed_mps: 0.15
+    acceleration_feedforward: false
+    max_step_gap_s: 0.5
+    initial_step_s: 0.02
+  guard:
+    enabled: true
+    stop_on_invalid_tmf: true
+    stop_on_stale_tmf: true
+    minimum_valid_zone_ratio: 0.25
+    vertical_half_height_m: 0.165
+    lane_half_width_m: 0.14
+    docking_half_width_m: 0.116
+    docking_radius_m: 1.35
+    docking_speed_threshold_mps: 0.8
+    lane_width_slope: 0.05
+    lane_width_speed_span_mps: 1.4
+    min_speed_for_dynamic_lane_mps: 0.35
+    reaction_time_s: 0.2
+    braking_deceleration_mps2: 0.3
+    stop_margin_m: 0.15
+    min_lane_length_m: 0.28
+  timing:
+    control_period_ms: 20
+    background_period_ms: 1000
+    telemetry_timeout_ms: 150
+    navigation_timeout_ms: 150
+    tmf_freshness_ms: 200
+    telemetry_stall_ms: 150
+    velocity_feedback_timeout_ms: 3000
+    command_validity_ms: 100
+    min_prestream_ms: 2000
+    startup_timeout_ms: 10000
+    shutdown_timeout_ms: 3000
+output:
+  authorization: simulation_only
+  hardware_verified: false
+  max_command_age_ms: 60
+  future_tolerance_ms: 30
+  max_telemetry_age_ms: 150
+  max_navigation_age_ms: 150
+  min_prestream_ms: 2000
+  require_prestream: true
+  require_offboard_readback: true
+  expected_producer_id: 1
+calibration_file: ../calibration/tof_cad_reference.yaml
+mission_source: config
+mission_file: ../missions/hover.yaml
+mavros_namespace: /mavros
+replay_file: ""
+replay_output_directory: ""

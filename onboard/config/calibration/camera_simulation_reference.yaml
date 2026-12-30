@@ -1,0 +1,19 @@
+# 相机标定示例（schema 1）。仅用于 dry_run / simulation / 单测；provenance=simulation_configured，不是实测标定。
+# onboard + real_hardware 启动时要求 provenance=measured；使用本文件会被 VisionApplication 明确拒绝（不伪造实测标定）。
+# 数值为合成参考（1280x960，fx=fy=900，主点 640/480，无畸变，基线 0.067672 m），不代表任何真实相机模组。
+# 字段与校验规则见 onboard/perception/camera/README.md。
+schema: 1
+camera_calibration:
+  version: simulation-reference-v1
+  provenance: simulation_configured
+  image_size: [1280, 960]
+  left:
+    frame_id: cam0
+    intrinsics: [900.0, 900.0, 640.0, 480.0]
+    distortion_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+  right:
+    frame_id: cam1
+    intrinsics: [900.0, 900.0, 640.0, 480.0]
+    distortion_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+  stereo:
+    baseline_m: 0.067672

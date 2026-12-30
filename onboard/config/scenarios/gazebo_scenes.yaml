@@ -1,0 +1,68 @@
+# Gazebo 合成传感器场景与森林布局（离线几何/可达性/评测配置；仅仿真）。
+# 迁移自旧 gazebo_fixture.py 生成的 range_3m/range_5m 世界与 forest_scenes.yaml。
+# 坐标系：世界 ENU，z 向上；盒体为轴对齐，front_wall_pose_x_m 是旧 world SDF 中
+# front_wall 的 pose x（中心平面），不是近表面坐标；matrix 依据该值识别 3.2/5.0 m 场景。
+schema: 1
+scenes:
+  range_3m:
+    front_wall_pose_x_m: 3.2
+    rig_pose_world_xyz_rpy: [0.0, 0.0, 1.5, 0.0, 0.0, 0.0]
+    boxes:
+      - name: floor
+        center_world_m: [0.0, 0.0, -0.05]
+        size_m: [20.0, 20.0, 0.1]
+      - name: front_wall
+        center_world_m: [3.2, 0.0, 2.5]
+        size_m: [0.1, 12.0, 5.0]
+      - name: left_wall
+        center_world_m: [0.0, 5.0, 2.5]
+        size_m: [12.0, 0.1, 5.0]
+      - name: right_wall
+        center_world_m: [0.0, -5.0, 2.5]
+        size_m: [12.0, 0.1, 5.0]
+      - name: obstacle_0
+        center_world_m: [2.2, 1.1, 1.0]
+        size_m: [0.5, 0.6, 2.0]
+      - name: obstacle_1
+        center_world_m: [2.4, -1.2, 0.8]
+        size_m: [0.7, 0.5, 1.6]
+      - name: obstacle_2
+        center_world_m: [2.8, 0.2, 2.6]
+        size_m: [0.5, 0.7, 0.5]
+  range_5m:
+    front_wall_pose_x_m: 5.0
+    rig_pose_world_xyz_rpy: [0.0, 0.0, 1.5, 0.0, 0.0, 0.0]
+    boxes:
+      - name: floor
+        center_world_m: [0.0, 0.0, -0.05]
+        size_m: [20.0, 20.0, 0.1]
+      - name: front_wall
+        center_world_m: [5.0, 0.0, 2.5]
+        size_m: [0.1, 12.0, 5.0]
+      - name: left_wall
+        center_world_m: [0.0, 5.0, 2.5]
+        size_m: [12.0, 0.1, 5.0]
+      - name: right_wall
+        center_world_m: [0.0, -5.0, 2.5]
+        size_m: [12.0, 0.1, 5.0]
+      - name: obstacle_0
+        center_world_m: [3.0, 1.2, 1.0]
+        size_m: [0.5, 0.8, 2.0]
+      - name: obstacle_1
+        center_world_m: [3.0, -1.5, 0.8]
+        size_m: [0.7, 0.5, 1.6]
+      - name: obstacle_2
+        center_world_m: [4.0, 0.2, 2.6]
+        size_m: [0.5, 0.7, 0.5]
+forest_profiles:
+  # 旧 forest_scenes.yaml；仅障碍布局，不覆盖控制阈值。
+  reference_30m:
+    forest_obs_num: 20
+    forest_circle_num: 20
+    forest_x_size: 40.0
+    forest_center_x: 0.0
+  dense:
+    forest_obs_num: 250
+    forest_circle_num: 250
+    forest_x_size: 26.0
+    forest_center_x: 15.0

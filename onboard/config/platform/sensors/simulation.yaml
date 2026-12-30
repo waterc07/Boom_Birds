@@ -1,0 +1,18 @@
+# 仿真传感器误差档（Gazebo/SIH 旧误差试验输入）。数值来自旧 flight/config/sensors/simulation.json。
+# 语义：factor=0（baseline）不施加误差；nominal=1.0 为标称；stress=3.0 为三倍误差。
+# 选择优先级：显式参数 > 环境变量 BB_SENSOR_PROFILE / BB_SENSOR_SEED > 本文件默认值。
+schema: 1
+name: simulation
+default_profile: nominal
+seed: 27
+factors:
+  baseline: 0.0
+  nominal: 1.0
+  stress: 3.0
+scale_sigma: 0.008
+flow_bias_rad_s: 0.0015
+flow_sigma_rad_s: 0.008
+# 两行分别对应角速度/线加速度的 IMU 偏置与动态漂移；单位沿用旧实现（rad/s, m/s^2）。
+imu_bias: [0.0015, 0.025]
+imu_drift: [0.0004, 0.006]
+correlation_s: 60.0

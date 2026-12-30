@@ -1,0 +1,7 @@
+# 27UC 场地 profile。数值来自旧 flight/config/environments/27uc.json。
+# home_enu_m 为蓝方 P01 静置质心（ENU，米）；min_agl_m 为最低离地高度（米）。
+schema: 1
+name: 27uc
+kind: arena
+home_enu_m: [0.898025661574556, 1.0253048821881345, 1.8418814352245665]
+min_agl_m: 0.2

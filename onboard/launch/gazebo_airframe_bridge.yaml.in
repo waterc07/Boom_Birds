@@ -1,0 +1,65 @@
+# 旧 run_aircraft_motor_sitl.bridgeConfig 的迁移模板；仅用于仿真/离线。
+# @WORLD@ 由 launch 从 world SDF 推断或世界参数给出；@AIRCRAFT@ 为机体模型名（如 aircraft_175g）。
+# 目的：将 Gazebo 相机/测距/IMU 桥接到新 bb_onboard 图像话题，同时保留旧 OpenVINS 双目输入话题。
+# 已知缺口：模板不生成 VIO /boom_birds/vio/odom_ego 与 TMF /boom_birds/tmf_slant_mm；
+# 完整任务仍需外部 OpenVINS/EGO/TMF 发布端或后续迁移；launch_onboard:=false 可先做 Gazebo/PX4/MAVROS 冒烟。
+- gz_topic_name: /world/@WORLD@/clock
+  ros_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA
+- gz_topic_name: /@AIRCRAFT@/left/image
+  ros_topic_name: /boom_birds/front_rect
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/left/image
+  ros_topic_name: /boom_birds/stereo/left_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/right/image
+  ros_topic_name: /boom_birds/stereo/right_raw
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/downward/image
+  ros_topic_name: /boom_birds/down_rect
+  ros_type_name: sensor_msgs/msg/Image
+  gz_type_name: gz.msgs.Image
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/left/camera_info
+  ros_topic_name: /boom_birds/front_rect/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/right/camera_info
+  ros_topic_name: /boom_birds/stereo/right_raw/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/downward/camera_info
+  ros_topic_name: /boom_birds/down_rect/camera_info
+  ros_type_name: sensor_msgs/msg/CameraInfo
+  gz_type_name: gz.msgs.CameraInfo
+  direction: GZ_TO_ROS
+  qos_profile: SYSTEM_DEFAULT
+- gz_topic_name: /@AIRCRAFT@/down_range
+  ros_topic_name: /boom_birds/platform/range
+  ros_type_name: sensor_msgs/msg/Range
+  gz_type_name: gz.msgs.LaserScan
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA
+- gz_topic_name: /world/@WORLD@/model/@AIRCRAFT@/link/base_link/sensor/imu_sensor/imu
+  ros_topic_name: /boom_birds/sim/imu_flu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+  qos_profile: SENSOR_DATA

@@ -1,0 +1,23 @@
+# RMUC2027 Gazebo 场地元数据（规划/离线校验；不授权起飞、解锁或真实输出）。
+# 迁移自旧 config/arena/rmuc2027.yaml。大体积 CAD 网格保留在旧源码树，
+# 本文件以 asset_source 相对路径指向，不复制 206 MB 资产；world 通过 model:// 引用。
+schema_version: 1
+status: planning_only
+execution_enabled: false
+world_file: ../../simulation/gazebo/worlds/rmuc2027.sdf
+world_name: rmuc2027_arena
+world_frame: arena_world
+units: m
+model_uri: model://rmuc2027_terrain
+asset_source: ../../../companion/ros2_ws/src/boom_birds_sim/assets/rmuc2027/models
+collision_bounds_m:
+  min: [-14.00249672, -8.00406647, -0.3035]
+  max: [14.00249672, 8.00406647, 3.4997735]
+geometry:
+  visual_triangles: 3494668
+  collision_triangles: 803446
+  model_files: 82
+limits:
+  - 'Bounds are collision mesh bounds, not official flight boundaries.'
+  - 'Ground height varies; reference Z is not altitude above ground.'
+  - 'Project airframe and ground spawn height remain undefined.'

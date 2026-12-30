@@ -1,0 +1,21 @@
+# 平台 profile：RK3576（后续迁移目标；板卡/系统/台架仍未确定，F 组迁移）。
+# 只读探针不假设 RKNN/RGA 存在；推理与 RGA 后端均未接入，缺失必须在 diagnostics/notes 中报告。
+# 旧实现对应：D-016（RK3576 为后续迁移平台）与 compute_profile 的固定算力假设。
+schema: 1
+platform: rk3576
+role: onboard_target
+target_arch: aarch64
+description: "RK3576 future target; camera/inference backends not integrated; RKNN/RGA are probed but unverified"
+capabilities:
+  # inference_backend=rknn_unavailable 明确表示未集成；不得在 profile 中声明推理可用。
+  camera_backend: unavailable
+  inference_backend: rknn_unavailable
+  required_for_hardware: []
+  optional_unverified: [rknn_sdk, rga]
+deployment:
+  # 具体 RK3576 板卡、系统镜像与 ABI/sysroot 尚未确定；以下包名为 Ubuntu 24.04 aarch64 参考。
+  os: tbd
+  toolchain: tbd
+  build_packages: [cmake, ninja-build, g++, libeigen3-dev, libyaml-cpp-dev, libopencv-dev, libgtest-dev]
+  ros_packages: [ros-jazzy-ament-cmake, ros-jazzy-rclcpp, ros-jazzy-sensor-msgs, ros-jazzy-nav-msgs, ros-jazzy-geometry-msgs, ros-jazzy-mavros-msgs]
+  runtime_packages: [ros-jazzy-mavros, ros-jazzy-libmavconn, ros-jazzy-mavlink]

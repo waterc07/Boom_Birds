@@ -1,0 +1,23 @@
+# 软件验证用三航点任务；演示速度路线与航向参考，不代表比赛航线。
+schema: 1
+name: waypoint
+home_position_enu_m: [0.0, 0.0, 0.0]
+home_yaw_enu_rad: 0.0
+position_tolerance_m: 0.10
+speed_tolerance_mps: 0.15
+takeoff_speed_mps: 0.30
+transit_speed_mps: 0.30
+landing_speed_mps: 0.25
+land_at_end: true
+waypoints:
+  # 每段目标距当前位置必须 < algorithm.velocity.max_position_error_m (1.0 m)；
+  # 旧速度引导同样以 1.0 m 拒绝远目标，故交付任务使用近端航点。
+  - position_enu_m: [0.5, 0.0, 0.80]
+    yaw_enu_rad: 0.0
+    hold_time_s: 0.0
+  - position_enu_m: [0.5, 0.5, 0.80]
+    yaw_enu_rad: 0.7853981633974483
+    hold_time_s: 1.0
+  - position_enu_m: [0.0, 0.0, 0.80]
+    yaw_enu_rad: 0.0
+    hold_time_s: 1.0

@@ -1,0 +1,17 @@
+# 仅供仿真和回放的 EGO 绕行测试。用近端参考跟踪长航段。
+schema: 1
+name: detour
+home_position_enu_m: [0.0, 0.0, 0.0]
+home_yaw_enu_rad: 0.0
+position_tolerance_m: 0.10
+speed_tolerance_mps: 0.15
+takeoff_speed_mps: 0.30
+transit_speed_mps: 0.30
+landing_speed_mps: 0.25
+land_at_end: true
+waypoints:
+  - {position_enu_m: [0.0, 0.0, 0.8], yaw_enu_rad: 0.0, hold_time_s: 0.0}
+  - {position_enu_m: [2.3, 0.0, 0.8], yaw_enu_rad: 0.0, hold_time_s: 0.0}
+  - {position_enu_m: [2.3, 1.2, 0.8], yaw_enu_rad: 1.5707963268, hold_time_s: 0.0}
+  - {position_enu_m: [0.0, 1.2, 0.8], yaw_enu_rad: 3.1415926536, hold_time_s: 0.0}
+  - {position_enu_m: [0.0, 0.0, 0.8], yaw_enu_rad: -1.5707963268, hold_time_s: 0.5}

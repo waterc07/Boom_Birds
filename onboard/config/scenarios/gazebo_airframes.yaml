@@ -1,0 +1,20 @@
+# Gazebo 机体资产目录（仅仿真；不授权真实飞行）。
+# 迁移自旧 flight/config/airframes/{175g,340g}.json、tools/gazebo/gazebo_airframe.py
+# 及 config/aircraft_340g.yaml；asset 目录仍在旧运行区/资料区，不复制。
+schema: 1
+airframes:
+  175g:
+    model_name: aircraft_175g
+    assets_env: BB_GAZEBO_175G_ASSETS
+    assets_default: /home/waterc/workspace/Boom_Birds-local/bb_build/aircraft-175g-20261220-01
+    mass_kg: 0.175
+    sih_clearance_m: 0.002
+    source_config: flight/config/airframes/175g.json
+  340g:
+    model_name: aircraft_340g
+    assets_env: BB_GAZEBO_340G_ASSETS
+    assets_default: /mnt/d/Users/Admin/Desktop/G-Master/Boom_Birds/artifacts/outputs/aircraft-340g-gazebo-20261120
+    mass_kg: 0.34
+    thrust_n: 1.495514125
+    torque_ratio: 0.016
+    source_config: flight/config/airframes/340g.json

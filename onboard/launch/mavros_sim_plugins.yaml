@@ -1,0 +1,4 @@
+# 仅在 px4_sih / px4_sitl 本机回环使用。
+/**:
+  ros__parameters:
+    plugin_allowlist: [sys_status, sys_time, command, imu, local_position, setpoint_raw]

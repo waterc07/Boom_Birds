@@ -1,0 +1,21 @@
+# 平台 profile：Linux x86_64 开发/仿真（F 组，2026-12-29 迁移）。
+# 本文件只声明目标后端类型与部署依赖；相机/推理是否可用由 PlatformFactory 的只读探针决定。
+# 旧实现对应：flight/config/*（开发机无硬件 profile）与 tools/build/* 的本机构建环境。
+schema: 1
+platform: linux_x86_64
+role: development_simulation
+target_arch: x86_64
+description: "Linux x86_64 development and simulation platform; no camera or inference hardware backend"
+capabilities:
+  # 目标声明：x86 不提供相机/推理后端，探针必须与之一致。
+  camera_backend: unavailable
+  inference_backend: none
+  required_for_hardware: []
+  optional_unverified: []
+deployment:
+  # Ubuntu 24.04 包名为部署参考，未在目标机逐项安装核验；见 onboard/config/platform/README.md。
+  os: ubuntu-24.04
+  toolchain: native-gcc
+  build_packages: [cmake, ninja-build, g++, libeigen3-dev, libyaml-cpp-dev, libopencv-dev, libgtest-dev]
+  ros_packages: [ros-jazzy-ament-cmake, ros-jazzy-rclcpp, ros-jazzy-sensor-msgs, ros-jazzy-nav-msgs, ros-jazzy-geometry-msgs, ros-jazzy-mavros-msgs]
+  runtime_packages: [ros-jazzy-mavros, ros-jazzy-libmavconn, ros-jazzy-mavlink]

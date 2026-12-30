@@ -1,0 +1,10 @@
+# 机体 profile 索引：按编译期 BB_VEHICLE_ID 选择当前机体；旧机 340g 仅可按名称显式加载做仿真复跑。
+# 旧实现：flight/config/runtime.py 的 loadPaths() 与 --airframe 选项。
+schema: 1
+default: 175g
+vehicles:
+  # 当前唯一已验证飞机为 1 号机 → 175 g CAD 机体；2 号机未配置，必须明确拒绝。
+  "1": 175g
+profiles:
+  175g: airframes/175g.yaml
+  340g: airframes/340g.yaml

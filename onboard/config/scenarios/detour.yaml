@@ -1,0 +1,20 @@
+# 与 missions/detour.yaml 配对。前向箱体两侧有通道。
+schema: 1
+name: detour
+duration_s: 75.0
+world:
+  ground_height_m: 0.0
+  boxes:
+    - center_enu_m: [1.1, 0.0, 0.80]
+      size_m: [0.20, 0.34, 0.50]
+sensor:
+  seed: 28
+  noise_enabled: false
+  tmf_dropout_probability: 0.0
+  telemetry_latency_ms: 20
+  tmf_latency_ms: 60
+  tmf_jitter_ms: 0.0
+  auto_arm_after_prestream: true
+  auto_arm_prestream_s: 2.0
+  auto_disarm_after_landing_s: 1.0
+  max_plant_acceleration_mps2: 3.0

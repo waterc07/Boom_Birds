@@ -1,0 +1,12 @@
+# 仅用于仿真。测距、角点按固定地面板生成，位姿噪声与时延沿用 SimulationConfig。
+schema: 1
+name: tag_forward
+duration_s: 45
+world:
+  ground_height_m: 0.0
+  ground_tag_enu_m: [1.0, 0.0, 0.0]
+  boxes: []
+sensor:
+  seed: 27
+  noise_enabled: true
+  auto_arm_after_prestream: false

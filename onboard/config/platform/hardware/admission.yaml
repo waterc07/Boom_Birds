@@ -1,0 +1,24 @@
+# 实机启动准入 profile：迁移旧 boom_birds_bringup/hardware_profile.py 的平台级准入语义。
+# 迁移范围：实际 fcu_url（非空/非 loopback UDP）、文件存在且非合成路径、外参 T_I_B 与实测来源、
+#           hardware_verified+evidence 或 px4_velocity 试飞授权才允许 live；dry-run 可审查未验证 profile。
+# 未迁移：相机 NPZ/OpenVINS 外参/内参/时间偏移/图像方向等数值一致性校验（属相机标定 B2 迁移范围）；
+#         旧返回的每文件 SHA-256 清单未迁移（新栈由标定/配置来源另行校验）。
+schema: 1
+name: onboard_hardware
+fcu_url:
+  allow_empty: false
+  reject_loopback_udp: true
+files:
+  require_existing: true
+  reject_path_markers:
+    - boombirds_synthetic
+    - boom_birds_synth
+extrinsics:
+  require_origin: true
+  reject_source_markers:
+    - "TEST-ONLY"
+    - "未注明来源"
+live_admission:
+  # 旧语义：hardware_verified 需配非空 evidence；px4_velocity 允许由试飞授权放行 live。
+  allow_flight_trial_for:
+    - px4_velocity

@@ -1,0 +1,11 @@
+# 空地场地 profile。数值来自旧 flight/config/environments/flat.json。
+# 各区间为闭区间；x/y 为场地坐标（米），yaw_deg 为航向范围（度），hold_s 为悬停时间（秒）。
+schema: 1
+name: flat
+kind: flat
+x_m: [-13.8, 13.8]
+y_m: [-7.3, 7.3]
+height_m: [0.2, 4.0]
+speed_mps: [0.5, 3.0]
+hold_s: [0.0, 10.0]
+yaw_deg: [-360.0, 360.0]

@@ -1,0 +1,11 @@
+# 175 g 机体 TMF8829 安装位置标定（schema 1）。
+# offset_body_flu_m 为传感器中心在机体 FLU 坐标系下的偏移，单位米。
+# 数值来自现有 175 g CAD 模型的中心偏移，尚未经台架/实机测量验证。
+# provenance=cad_derived_unverified 仅允许 dry_run/simulation；
+# onboard 模式 + output.authorization=real_hardware 时必须使用 provenance=measured 的标定。
+# 启动日志应记录 calibration_version、provenance 及实际加载的标定文件路径。
+schema: 1
+tof_mount:
+  offset_body_flu_m: [0.05608412694438869, 0.00082871272153067, 0.01911856477543360]
+  version: cad-175g-v1
+  provenance: cad_derived_unverified

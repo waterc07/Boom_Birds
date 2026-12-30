@@ -1,0 +1,51 @@
+# 旧任务包迁移：companion/ros2_ws/src/boom_birds_bringup/config/flight_tasks/tag_forward_land.yaml
+# 仿真加 --tag-camera 时按 task.steps 执行，场景用 tag_forward.yaml。
+# 单独指定 --mission 时执行下方的普通航点，落点取 home_position_enu_m。
+schema: 1
+name: tag_forward_land
+home_position_enu_m: [0.0, 0.0, 0.0]
+home_yaw_enu_rad: 0.0
+position_tolerance_m: 0.08
+speed_tolerance_mps: 0.08
+takeoff_speed_mps: 0.30
+transit_speed_mps: 0.30
+landing_speed_mps: 0.15
+land_at_end: true
+waypoints:
+  - position_enu_m: [0.0, 0.0, 0.80]
+    yaw_enu_rad: 0.0
+    hold_time_s: 1.0
+  - position_enu_m: [1.0, 0.0, 0.80]
+    yaw_enu_rad: 0.0
+    hold_time_s: 0.0
+task:
+  kind: tag_landing
+  source: flight_tasks/tag_forward_land.yaml
+  limits:
+    max_accel_m_s2: 0.3
+    max_yaw_rate_rad_s: 0.8
+    max_yaw_accel_rad_s2: 0.8
+    yaw_tolerance_rad: 0.1
+    settle_s: 0.6
+    stage_timeout_s: 8.0
+    max_radius_m: 1.5
+    ceiling_margin_m: 0.3
+  tag:
+    timeout_s: 0.15
+    acquire_timeout_s: 3.0
+    loss_timeout_s: 0.5
+    align_m: 0.05
+    align_s: 0.5
+    max_correction_m: 0.3
+    max_ground_error_m: 0.15
+  landing:
+    max_xy_speed_mps: 0.1
+    flare_height_m: 0.4
+    flare_speed_mps: 0.08
+    final_land_height_m: 0.35
+    final_land_confirm_s: 0.5
+    final_land_timeout_s: 8.0
+  steps:
+    - {action: hold, duration_s: 1.0, require_tag: false}
+    - {action: move, forward_m: 1.0}
+    - {action: land}
